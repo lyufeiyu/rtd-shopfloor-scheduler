@@ -1,9 +1,11 @@
 # 本地运行产物
+.vscode/
 storage/
 *.log
 __pycache__/
 algorithm/__pycache__/
 backend/__pycache__/
+/tests/
 
 .DS_Store
 
