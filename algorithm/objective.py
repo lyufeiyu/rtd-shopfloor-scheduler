@@ -20,6 +20,8 @@ EMPTY_SCHEDULE_SCORE = 1e12
 def score_schedule(result, current_time):
     """返回 ``(总分, 分项)``；分数越小越好。
 
+    totalscore = 1*makespan_minutes + 0.5*average_wait_minutes + 0.2*new_workload_std_minutes + 100000*unscheduled_count
+    
     - ``makespan_minutes``：快照到最后一个新任务完工的分钟数；
     - ``average_wait_minutes``：新任务从快照到开工的平均等待时间；
     - ``new_workload_std_minutes``：当前工站设备的新任务加工时长标准差，不含 WIP；

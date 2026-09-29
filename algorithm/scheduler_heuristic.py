@@ -69,7 +69,7 @@ def schedule_station(
     jobs = pending_df[pending_df['下一工站'] == station].reset_index(drop=True)
 
     # ------------------ 2. 启发式静态规则定序 ------------------
-    # 综合遵循：优先级优先 -> 最早交期（EDD）合法选择设备数量少的任务-> 最短工时（SPT）等制造经验规则一次性出序
+    # 综合遵循：优先级优先 -> 最早交期（EDD）-> 合法选择设备数量少的任务-> 最短工时（SPT）等制造经验规则一次性出序
     order = initial_job_order(
         jobs,
         route_equipment_map,
