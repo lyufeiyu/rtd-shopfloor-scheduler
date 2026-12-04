@@ -32,6 +32,8 @@ from product_data import (
 )
 from provenance import engine_info
 from validation import validate_result
+import shift_mes
+from workbook_format import SUMMARY_WORKBOOK_VERSION, format_summary_workbook
 
 
 STRATEGY_QUICK = 'quick'
@@ -296,23 +298,11 @@ def _combine_frames(frames, columns=None):
     return pd.DataFrame(columns=columns)
 
 
-def _neutralize_workbook_formulas(workbook):
-    """确保来自上传数据的文本不会在汇总工作簿中被当作公式执行。"""
-    for worksheet in workbook:
-        worksheet.freeze_panes = 'A2'
-        for row in worksheet:
-            for cell in row:
-                if cell.data_type == 'f':
-                    cell.data_type = 's'
-
-
 def _write_summary_workbook(
     output_directory,
     schedule,
     initial_wip,
     unscheduled,
-    metrics,
-    machine_metrics,
 ):
     """写入跨工站汇总工作簿。"""
     summary_path = output_directory / 'summary.xlsx'
@@ -322,9 +312,7 @@ def _write_summary_workbook(
         unscheduled.drop(
             columns=['_allowed', '_excluded'], errors='ignore'
         ).to_excel(writer, sheet_name='未排产任务', index=False)
-        metrics.to_excel(writer, sheet_name='评价指标', index=False)
-        machine_metrics.to_excel(writer, sheet_name='设备指标', index=False)
-        _neutralize_workbook_formulas(writer.book)
+        format_summary_workbook(writer.book)
     return summary_path
 
 
@@ -500,8 +488,6 @@ def run(data, out, strategy, station, sa_options=None):
         schedule,
         initial_wip,
         unscheduled,
-        metrics,
-        machine_metrics,
     )
     files.insert(
         0,
@@ -535,6 +521,7 @@ def run(data, out, strategy, station, sa_options=None):
     # 将结果清洗转为标准 JSON 结构，计算总 KPI 概览，将全套产出打包为 zip 压缩包后交付上层
     result = dashboard(data)
     result.update(
+        summaryWorkbookVersion=SUMMARY_WORKBOOK_VERSION,
         schedule=safe_records(schedule),
         unscheduled=safe_records(
             unscheduled.drop(columns=['_allowed', '_excluded'], errors='ignore')
@@ -591,6 +578,37 @@ def _enrich_source_from_metadata(data, dataset_path):
         data['source']['tables'] = saved_metadata.get('sourceTables', {})
 
 
+def run_shift_mes(data, out):
+    """沿六工站排产，复用系统结果表与下载接口。"""
+    started = time.monotonic()
+    progress(out, 25, 'scheduling', '按班产能安排 DB、WB、MD、TP、CP、TS')
+    try:
+        plan = shift_mes.schedule_rows(data['rows'].__getitem__, data['snapshot'])
+    except ValueError as exc:
+        raise DatasetError(str(exc)) from exc
+    progress(out, 85, 'exporting', '正在生成排产汇总和批次回放')
+    columns = ['制造单号', '批次', '优先级', '工艺路线', '工站', '设备', '工艺',
+               '数量', '实际产能', '开始时间', '完成时间', '状态']
+    schedule = pd.DataFrame(sorted(plan, key=lambda row: row[9]), columns=columns)
+    schedule.insert(0, 'job_id', schedule['批次'])
+    schedule['加工时间(分钟)'] = (schedule['完成时间'] - schedule['开始时间']).dt.total_seconds() / 60 if plan else []
+    unscheduled = pd.DataFrame(columns=UNSCHEDULED_COLUMNS)
+    initial_wip = pd.DataFrame(data['initial_wip'], columns=['machine', 'route', 'quantity', 'start_time', 'finish_time'])
+    _write_summary_workbook(out, schedule, initial_wip, unscheduled)
+    files = [dict(id='summary.xlsx', name='SOT-23-13R 排产汇总.xlsx', kind='xlsx')]
+    result = shift_mes.dashboard(data)
+    result.update(
+        summaryWorkbookVersion=SUMMARY_WORKBOOK_VERSION,
+        schedule=safe_records(schedule), files=files,
+        batchFlow=shift_mes.replay(data, plan, 'SOT-23-13R 按班产能版 MES'),
+        summary=dict(scheduled=int(schedule['批次'].nunique()), operations=len(schedule),
+                     unscheduled=0, machinesUsed=int(schedule['设备'].nunique()),
+                     duration=round(time.monotonic() - started, 2), strategy=STRATEGY_QUICK),
+    )
+    _write_result_archive(out, files)
+    dump(out / 'result.json', result)
+
+
 def main():
     """解析命令行并执行数据校验或排产。"""
     cli = _argument_parser().parse_args()
@@ -605,6 +623,17 @@ def main():
                 'loading',
                 '正在读取生产数据与设备约束',
             )
+
+        shift_data = shift_mes.load_shift_mes(cli.dataset)
+        if shift_data is not None:
+            if cli.action == 'validate':
+                dump(output_directory / 'metadata.json', shift_mes.metadata(shift_data))
+                dump(output_directory / 'dashboard.json', shift_mes.dashboard(shift_data))
+            else:
+                if cli.station or cli.strategy != STRATEGY_QUICK:
+                    raise DatasetError('按班产能版 MES 使用六工站连续排产，请选全部工站和快速生成。')
+                run_shift_mes(shift_data, output_directory)
+            return
 
         data = load_product(cli.dataset)
         if cli.action == 'validate':

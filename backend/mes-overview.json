@@ -1,0 +1,40 @@
+{
+  "started_at_utc": "2026-10-30T04:41:53.458339+00:00",
+  "mode": "overview",
+  "contains_raw_records": false,
+  "interfaces": {
+    "machine": {
+      "status": "error",
+      "message": "网络连接失败或超时，请检查地址、网络及 MES 服务。",
+      "code": null
+    },
+    "plan_machine": {
+      "status": "error",
+      "message": "网络连接失败或超时，请检查地址、网络及 MES 服务。",
+      "code": null
+    },
+    "priority": {
+      "status": "error",
+      "message": "网络连接失败或超时，请检查地址、网络及 MES 服务。",
+      "code": null
+    },
+    "wip": {
+      "status": "error",
+      "message": "网络连接失败或超时，请检查地址、网络及 MES 服务。",
+      "code": null
+    },
+    "lot_flow": {
+      "status": "error",
+      "message": "网络连接失败或超时，请检查地址、网络及 MES 服务。",
+      "code": null
+    }
+  },
+  "all_interfaces_scanned_completely": false,
+  "finished_at_utc": "2026-10-30T04:41:53.567787+00:00",
+  "notes": [
+    "total 是各接口查询范围内的条数，不代表公司全部订单或全部历史批次。",
+    "overview 的字段与缺失统计只基于每接口最多 1 行；空表无法验证实际字段。",
+    "full_scan 会把生产记录读入内存用于统计，但不会保存或打印原始记录。",
+    "接口没有快照版本号；即使条数一致，也不能证明跨接口或跨页数据时间一致。"
+  ]
+}

@@ -1,6 +1,7 @@
 # 本地运行产物
 .vscode/
 storage/
+outputs/
 *.log
 __pycache__/
 algorithm/__pycache__/

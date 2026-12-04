@@ -16,6 +16,10 @@ function renderAssistant(){
 function assistantAnswer(action){
  const host=document.querySelector('.assistant-answer'),d=S.dataset;
  assistantDraft=null;
+ if(isShiftMes(d)&&['strategy','draft'].includes(action)){
+  host.textContent='按班产能版 MES 沿 DB → WB → MD → TP → CP → TS 连续排产。请在工作台点击「生成排产方案」。';
+  return;
+ }
  if(action==='strategy'){host.textContent='快速生成：按优先级、可选设备数量与加工时间安排任务，适合先获得可行方案。\n均衡优化：在同优先级内搜索任务顺序，尝试改善等待和设备负荷；不保证一定优于快速方案。\n两种策略都保留在制占用、设备资格和维修窗口约束。建议使用同一数据集、同一工站分别生成并比较结果。';return;}
  if(!d){host.textContent='请先上传并校验生产数据，助手才能结合实际工站与批次给出建议。';return;}
  if(action==='check'){host.textContent=`依据：${d.filename}，快照 ${d.snapshot}\n当前有 ${num(d.counts.pending)} 批待排任务、${num(d.counts.machines)} 台设备。\n${d.warnings.length?d.warnings.map((w,i)=>`${i+1}. ${w}`).join('\n'):'未发现格式或关键字段提示。'}\n下一步：核对数据提示以及设备台账，再选择工站生成方案。格式通过不等于已核实现场状态。`;return;}

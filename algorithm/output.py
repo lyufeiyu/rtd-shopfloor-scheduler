@@ -7,7 +7,7 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 import pandas as pd
-from openpyxl.utils import get_column_letter
+from workbook_format import format_worksheet
 
 
 plt.rcParams['font.sans-serif'] = ['SimHei']
@@ -44,9 +44,6 @@ WIP_COLUMN_NAMES = {
     'start_time': '投产时间',
     'finish_time': '预计完成时间',
 }
-
-TIME_COLUMNS = ['开始时间', '完成时间', '投产时间', '预计完成时间']
-
 
 def _used_machines(schedule, initial_wip):
     """返回甘特图中真正存在 WIP 或新任务的设备。"""
@@ -753,49 +750,6 @@ def _unscheduled_export_frame(unscheduled):
     return frame[columns]
 
 
-def _neutralize_formulas(worksheet):
-    """将上传数据中的公式单元格改为文本，避免导出文件执行用户输入。"""
-    for cells in worksheet:
-        for cell in cells:
-            if cell.data_type == 'f':
-                cell.data_type = 's'
-
-
-def _auto_width(worksheet):
-    """根据单元格文本估算列宽，并限制在 10 到 30 之间。"""
-    for column_index in range(1, worksheet.max_column + 1):
-        max_length = 0
-        for row_index in range(1, worksheet.max_row + 1):
-            value = worksheet.cell(row_index, column_index).value
-            if value is not None:
-                max_length = max(max_length, len(str(value)))
-        width = min(max(max_length + 2, 10), 30)
-        worksheet.column_dimensions[get_column_letter(column_index)].width = width
-
-
-def _format_worksheet(worksheet):
-    """为导出工作表添加安全处理、冻结行、筛选、列宽和数值格式。"""
-    _neutralize_formulas(worksheet)
-    worksheet.freeze_panes = 'A2'
-    if worksheet.max_row > 1:
-        worksheet.auto_filter.ref = worksheet.dimensions
-
-    headers = {
-        worksheet.cell(1, column).value: column
-        for column in range(1, worksheet.max_column + 1)
-    }
-    _auto_width(worksheet)
-
-    for name in TIME_COLUMNS:
-        if name in headers:
-            worksheet.column_dimensions[get_column_letter(headers[name])].width = 21
-
-    if '加工时间(分钟)' in headers:
-        column = headers['加工时间(分钟)']
-        for row in range(2, worksheet.max_row + 1):
-            worksheet.cell(row, column).number_format = '0.00'
-
-
 def export_schedule(result, station, output_path=None):
     """把单工站排程、初始 WIP 和未排任务写入一个 Excel 工作簿。"""
     if output_path is None:
@@ -810,6 +764,6 @@ def export_schedule(result, station, output_path=None):
         initial_wip.to_excel(writer, sheet_name='初始WIP', index=False)
         unscheduled.to_excel(writer, sheet_name='未排产任务', index=False)
         for worksheet in writer.book:
-            _format_worksheet(worksheet)
+            format_worksheet(worksheet)
 
     print(f'排产方案已输出: {output_path}')

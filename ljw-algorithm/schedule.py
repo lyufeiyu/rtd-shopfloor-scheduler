@@ -13,12 +13,23 @@ SHIFT = timedelta(hours=12)
 
 
 def schedule(book, snapshot):
-    def rows(sheet):
-        return list(book[sheet].values)[1:]
+    return schedule_rows(lambda sheet: list(book[sheet].values)[1:], snapshot)
 
+
+def tp_daily_limits(device_rows):
+    limits = {}
+    for machine, _, _, station, _, target in device_rows:
+        if station == 'TP' and limits.setdefault(machine, target) != target:
+            raise ValueError(f'外协线 {machine} 的日额度不一致，请为同一条线填写统一的实际产能。')
+    return limits
+
+
+def schedule_rows(rows, snapshot):
     # 一台设备可以有多个工艺产能，但只共享一个可用时刻。
     capacity, free = {}, {}
-    for machine, _, status, station, process, target in rows('3-设备表'):
+    device_rows = rows('3-设备表')
+    tp_limits = tp_daily_limits(device_rows)
+    for machine, _, status, station, process, target in device_rows:
         capacity[machine, process] = target
         if status in ('空闲', '生产'):
             free[machine] = snapshot
@@ -54,7 +65,10 @@ def schedule(book, snapshot):
         del queue[station][lot]
         process = next(p for m, p in options[route, station] if m == machine)
         if station == 'TP':
-            sent[machine, start.date()] += qty
+            key = (machine, start.date())
+            sent[key] += qty
+            if sent[key] > tp_limits[machine]:
+                raise ValueError(f'外协线 {machine} 在 {start.date()} 的已发出数量超过日额度。')
             end = max(snapshot, start + DAY)
         else:
             end = max(snapshot, start + SHIFT * (qty / capacity[machine, process]))
@@ -71,15 +85,18 @@ def schedule(book, snapshot):
                     target = capacity[machine, process]
                     start = max(ready, free[machine])
                     if station == 'TP':
-                        if qty > target:
-                            raise ValueError(f'{lot} 超过 TP 单日额度，需先拆批')
-                        while sent[machine, start.date()] + qty > target:
+                        limit = tp_limits[machine]
+                        if qty > limit:
+                            continue
+                        while sent[machine, start.date()] + qty > limit:
                             start = datetime.combine(start.date() + DAY, datetime.min.time())
                         end = start + DAY
                     else:
                         end = start + SHIFT * (qty / target)
                     # 先用最早可开工的机会；已就绪任务按优先级、就绪时间排序。
                     choices.append((start, -priority[order], ready, lot, end, machine, process))
+            if not choices:
+                raise ValueError(f'{station} 没有可用的设备或外协额度。')
             start, _, _, lot, end, machine, process = min(choices)
             del pending[lot]
             if station == 'TP':
