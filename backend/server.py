@@ -241,6 +241,33 @@ def workbook_orders(path):
     finally:
         book.close()
 
+def write_dataset_priority(dataset_id, order, priority):
+    """把制造单的新优先级写回数据集的 input.xlsx，保证重新排产读取到最新值。"""
+    from openpyxl import load_workbook
+    path = STORAGE/'datasets'/dataset_id/'input.xlsx'
+    sheet_name = next((name for name, kind in SHEET_MAPPING.items() if kind == '优先级表'), '7-优先级')
+    book = load_workbook(path)
+    try:
+        if sheet_name not in book.sheetnames:
+            raise ValueError('数据集中缺少「7-优先级」工作表。')
+        sheet = book[sheet_name]
+        headers = [str(c.value).strip() if c.value is not None else '' for c in next(sheet.iter_rows(min_row=1, max_row=1))]
+        if headers.count('制造单号') != 1 or headers.count('优先级') != 1:
+            raise ValueError('「7-优先级」缺少「制造单号」或「优先级」表头。')
+        order_col, priority_col = headers.index('制造单号'), headers.index('优先级')
+        matched = None
+        for row in sheet.iter_rows(min_row=2):
+            value = row[order_col].value
+            if value is not None and str(value).strip() == order:
+                matched = row
+                break
+        if matched is None:
+            raise ValueError(f'数据集中未找到制造单号「{order}」，请重新提取数据表。')
+        matched[priority_col].value = priority
+        book.save(path)
+    finally:
+        book.close()
+
 def child(action,dataset,out,extra,timeout):
     out.mkdir(parents=True,exist_ok=True)
     with (out/'worker.log').open('ab') as log:
@@ -522,6 +549,8 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/datasets': return self.upload()
             if path=='/api/jobs': return self.create_job()
             if path=='/api/tables': return self.upload_table()
+            match=re.fullmatch(r'/api/tables/([a-f0-9]{32})/priority',path)
+            if match: return self.update_priority(match[1])
             if path in ('/api/tables/from-unified','/api/tables/assemble'):
                 with UPLOAD_LOCK:
                     return self.extract_unified() if path.endswith('from-unified') else self.assemble_dataset()
@@ -647,8 +676,54 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(snapshot,str):
             raise ValueError('排产快照格式无效。')
         self.json(assemble_dataset_from_tables(dataset_id,snapshot),201)
+
+    def update_priority(self, table_id):
+        payload = json.loads(self.body(8192))
+        if not isinstance(payload, dict):
+            raise ValueError('参数格式错误。')
+        order = payload.get('order')
+        if not isinstance(order, str) or not order.strip():
+            raise ValueError('制造单号不能为空。')
+        try:
+            numeric = float(payload.get('priority'))
+            if not math.isfinite(numeric):
+                raise ValueError()
+            priority = int(numeric) if numeric.is_integer() else numeric
+        except (TypeError, ValueError):
+            raise ValueError('优先级必须是数字。')
+        with UPLOAD_LOCK:
+            row = query('SELECT * FROM tables WHERE id=?', (table_id,), one=True)
+            if not row:
+                return self.error('数据表不存在。', 404)
+            if row['type'] != '优先级表':
+                return self.error('该数据表不支持修改优先级。', 400)
+            if not table_available(table_id):
+                return self.error('数据表文件已丢失，请重新导入。', 404)
+            order = order.strip()
+            data_path = STORAGE/'tables'/table_id/'data.json'
+            data = read_json(data_path)
+            record = next((r for r in data.get('records', []) if str(r.get('制造单号', '')).strip() == order), None)
+            if record is None:
+                return self.error(f'未找到制造单号「{order}」。', 404)
+            previous = record.get('优先级')
+            record['优先级'] = priority
+            synced = False
+            if row['dataset_id'] and dataset_available(row['dataset_id']):
+                try:
+                    write_dataset_priority(row['dataset_id'], order, priority)
+                    if child('validate', STORAGE/'datasets'/row['dataset_id']/'input.xlsx', STORAGE/'datasets'/row['dataset_id'], [], 45):
+                        raise ValueError('优先级已写入数据集，但重新校验失败，请重新上传数据集。')
+                    synced = True
+                except Exception:
+                    record['优先级'] = previous
+                    data_path.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False), encoding='utf-8')
+                    raise
+            data_path.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False), encoding='utf-8')
+            write('UPDATE tables SET updated_at=? WHERE id=?', (now(), table_id))
+        return self.json(dict(status='ok', order=order, priority=priority, synced=synced))
+
     def create_job(self):
-        payload=json.loads(self.body(8192))
+        payload = json.loads(self.body(8192))
         if not isinstance(payload,dict): raise ValueError('排产参数格式错误。')
         dataset_id=payload.get('dataset_id');strategy=payload.get('strategy','quick');station=payload.get('station','')
         if not isinstance(dataset_id,str) or not re.fullmatch('[a-f0-9]{32}',dataset_id): raise ValueError('请先选择数据集。')

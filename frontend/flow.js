@@ -303,11 +303,42 @@ window.PackageFlow = (() => {
   const tickTime = new Intl.DateTimeFormat('zh-CN', {timeZone:zone, month:'2-digit', day:'2-digit',
     hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
   const quantity = new Intl.NumberFormat('zh-CN');
-  let host, activeBatch = 0, elapsed = 0, frame = 0;
+  let host, activeBatch = 0, elapsed = 0, frame = 0, batchQuery = '';
+
+  function matchingBatches() {
+    const q = batchQuery.trim().toLowerCase();
+    if (!q) return data.batches;
+    return data.batches.filter(b => {
+      const hay = [b.id, b.order, b.route, ...(b.steps || []).map(s => `${s.station} ${s.machine} ${s.process}`)].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  function renderBatchOptions() {
+    const matches = matchingBatches();
+    const select = host.querySelector('#flow-batch');
+    const count = host.querySelector('#flow-batch-count');
+    select.innerHTML = matches.length
+      ? matches.map(b => {
+          const i = data.batches.indexOf(b);
+          return `<option value="${i}" ${i === activeBatch ? 'selected' : ''}>${esc(b.id)}${b.steps.length ? '' : ' · 已到出货站'}</option>`;
+        }).join('')
+      : '<option value="">无匹配批次</option>';
+    count.textContent = matches.length ? `${matches.length} / ${data.batches.length} 批` : '0 批';
+  }
 
   function renderBatch() {
     stop();
+    const chart = host.querySelector('#flow-chart');
+    const controls = host.querySelector('#flow-controls');
     const batch = data.batches[activeBatch];
+    if (!batch) {
+      host.querySelector('#flow-batch-info').innerHTML = '';
+      controls.hidden = true;
+      chart.innerHTML = '<p class="flow-empty">没有匹配的批次，请调整搜索条件。</p>';
+      host.querySelector('#flow-details').innerHTML = '<p class="flow-empty">没有匹配的批次。</p>';
+      return;
+    }
     const tasks = batch.steps;
     const byStation = new Map(tasks.map(t => [t.station, t]));
     const start = Math.min(data.snapshot, tasks[0]?.start ?? data.snapshot);
@@ -316,8 +347,6 @@ window.PackageFlow = (() => {
     const position = time => (time - start) / span * 100;
     const firstStation = data.stations.indexOf(tasks[0]?.station);
     const ticks = tasks.length ? Array.from({length:5}, (_, i) => tickTime.format(start + span * i / 4)) : [];
-    const chart = host.querySelector('#flow-chart');
-    const controls = host.querySelector('#flow-controls');
     elapsed = Math.min(elapsed, span);
 
     host.querySelector('#flow-batch-info').innerHTML = `<strong>${esc(batch.id)}</strong><span>${esc(batch.route)}</span>
@@ -425,13 +454,14 @@ window.PackageFlow = (() => {
       activeBatch = 0;
       elapsed = 0;
     }
+    batchQuery = '';
     host = element;
     host.innerHTML = `<div class="flow-head"><div><p class="flow-product">SOT-23-13R · ${result?'本次排产':'模拟 MES 示例'}</p><h2>批次流转回放</h2></div>
       <div class="flow-source" title="${esc(data.workbook)}">数据快照 ${dateTime.format(data.snapshot)} · 北京时间</div></div>
       <div class="flow-body">
-        <div class="flow-batch"><label for="flow-batch">选择批次</label><select id="flow-batch">${data.batches.map((b,i) =>
-          `<option value="${i}" ${i===activeBatch?'selected':''}>${esc(b.id)}${b.steps.length?'':' · 已到出货站'}</option>`).join('')}</select>
-          <span>${data.batches.length} 批</span></div>
+        <div class="flow-batch"><label for="flow-batch">选择批次</label><input id="flow-batch-search" type="search" placeholder="搜索批次 / 制造单 / 设备 / 工艺" aria-label="搜索批次">
+          <select id="flow-batch"></select>
+          <span id="flow-batch-count">${data.batches.length} 批</span></div>
         <div id="flow-batch-info" class="flow-batch-info"></div>
         <div id="flow-controls" class="flow-controls">
           <div class="flow-now"><strong id="flow-time"></strong><span id="flow-status" role="status"></span></div>
@@ -451,11 +481,19 @@ window.PackageFlow = (() => {
         </dl>
         <details class="flow-details"><summary>工序明细</summary><div id="flow-details"></div></details>
       </div>`;
+    renderBatchOptions();
     host.querySelector('#flow-batch').onchange = e => {
       activeBatch = Number(e.target.value);
       elapsed = 0;
       renderBatch();
     };
+    host.querySelector('#flow-batch-search').addEventListener('input', e => {
+      batchQuery = e.target.value;
+      const matches = matchingBatches();
+      activeBatch = matches.length ? data.batches.indexOf(matches[0]) : -1;
+      renderBatchOptions();
+      renderBatch();
+    });
     renderBatch();
   }
 
