@@ -20,6 +20,7 @@ function stationOptions(value='',includeAll=true){return (includeAll?'<option va
 function formatCheck(d){const c=d?.formatCheck||{};const warning=Number(c.warningCount||d?.warnings?.length||0)>0;const status=c.status==='passed'&&!warning?'通过':'通过，含提示';return `<div class="format-check"><div><span class="check-icon ${warning?'warning':''}">${warning?'!':'✓'}</span><div><strong>数据集格式检查：${status}</strong><p>已检查 ${num(c.checkedSheets||d?.sheets?.length||0)} 张工作表和必需字段；${warning?`发现 ${num(c.warningCount||d.warnings.length)} 项数据提示，已在下方列出。`:'未发现格式或关键字段问题。'}</p></div></div></div>`;}
 function noData(text='导入数据后，即可查看设备和生成排产方案。',action='导入数据集'){return `<div class="panel empty"><span class="empty-mark">—</span><h2>工作区等待就绪</h2><p>${text}</p><button class="primary" data-view="workspace">${action} ↗</button></div>`;}
 const batchFlow=window.PackageFlow;
+const overview=window.PackageOverview;
 const isShiftMes=d=>d?.format==='sot23-shift-mes';
 let tableRequest=0, tableListRequest=0;
 const tablesReady=()=>Object.keys(S.tablesDefs).length>0&&Object.keys(S.tablesDefs).every(t=>S.tables.some(x=>x.type===t));
@@ -39,8 +40,13 @@ function mountBatchFlow(board){
  if(batchFlow)batchFlow.mount(board,S.result?.batchFlow);
  else board.innerHTML='<div class="empty" role="status">批次流转资源加载失败，请刷新页面。如果问题持续，请重新启动 RTD 服务。</div>';
 }
+function mountOverview(board){
+ if(overview)overview.mount(board,S.result);
+ else board.innerHTML='<div class="empty" role="status">总体排产方案资源加载失败，请刷新页面。如果问题持续，请重新启动 RTD 服务。</div>';
+}
 function render(){
  batchFlow?.stop();
+ overview?.stop();
  document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===S.view));
  $('#title').textContent={workspace:'生产调度工作台',datatables:'生产数据导入与管理',devices:'设备资源与生产负荷',results:'排产方案与执行建议',history:'排产任务记录'}[S.view];
  $('#dataset-select').innerHTML=S.datasets.length?S.datasets.map(d=>`<option value="${d.id}" ${d.id===S.dataset?.id?'selected':''}>${esc(d.filename)}</option>`).join(''):'<option value="">尚未导入数据</option>';
@@ -53,13 +59,15 @@ function render(){
  $('#dataset-select').disabled=S.uploading||S.submitting;
  $('#service-label').textContent=S.online?'服务已连接':'服务未连接';$('#service-dot').classList.toggle('online',S.online);
  const replaySource=S.result?.batchFlow?.workbook;
- $('#data-source').textContent=S.view==='results'&&S.resultTab==='flow'&&replaySource?`回放数据 · ${replaySource}`:S.dataset?`数据快照 ${S.dataset.snapshot} · 状态来自导入数据，非实时采集`:'导入您的数据集，开始安排生产。';
+ $('#data-source').textContent=S.view==='results'&&(S.resultTab==='flow'||S.resultTab==='overview')&&replaySource?`回放数据 · ${replaySource}`:S.dataset?`数据快照 ${S.dataset.snapshot} · 状态来自导入数据，非实时采集`:'导入您的数据集，开始安排生产。';
  renderJob();
  $('#content').innerHTML=S.view==='workspace'?workspace():S.view==='datatables'?datatables():S.view==='devices'?devices():S.view==='results'?results():history();
  $('#assistant-shade').hidden=!S.assistantOpen;
  $('#assistant-toggle').classList.toggle('hidden',S.assistantOpen);
  const board=$('#package-flow');
  if(board)mountBatchFlow(board);
+ const overviewBoard=$('#package-overview');
+ if(overviewBoard)mountOverview(overviewBoard);
  bind();
  if(typeof renderAssistant==='function')renderAssistant();
 }
@@ -82,15 +90,17 @@ function results(){
  if(!S.result)return noData('生成六工站排产方案后，即可按批次查看本次导入数据的流转回放。','返回工作台');
  const canReplay=!!S.result.batchFlow;
  const showFlow=canReplay&&S.resultTab==='flow';
- const tabs=`<div class="result-tabs">${canReplay?`<button data-result-tab="flow" class="${showFlow?'active':''}">批次流转</button>`:''}<button data-result-tab="schedule" class="${!showFlow&&S.resultTab!=='unscheduled'?'active':''}">设备分配</button><button data-result-tab="unscheduled" class="${S.resultTab==='unscheduled'?'active':''}">未排原因 · ${num(S.result.summary.unscheduled)}</button></div>`;
+ const showOverview=canReplay&&S.resultTab==='overview';
+ const tabs=`<div class="result-tabs">${canReplay?`<button data-result-tab="flow" class="${showFlow?'active':''}">批次流转</button>`:''}${canReplay?`<button data-result-tab="overview" class="${showOverview?'active':''}">总体排产方案</button>`:''}<button data-result-tab="schedule" class="${!showFlow&&!showOverview&&S.resultTab!=='unscheduled'?'active':''}">设备分配</button><button data-result-tab="unscheduled" class="${S.resultTab==='unscheduled'?'active':''}">未排原因 · ${num(S.result.summary.unscheduled)}</button></div>`;
  const heading=`<div class="panel-heading result-heading"><h2>排产方案</h2><div class="result-downloads">${downloadLink('summary.xlsx','下载 Excel',true)}${downloadLink('results.zip','全部结果')}</div></div>`;
  if(showFlow)return `<section class="panel">${heading}${tabs}<div id="package-flow" class="package-flow"></div></section>`;
+ if(showOverview)return `<section class="panel panel-ov">${heading}${tabs}<div id="package-overview" class="package-overview"></div></section>`;
  const r=S.result,s=r.summary,rows=currentRows();
  const sortArrow=(key)=>{if(S.sortKey!==key)return' <span class="sort-arrow neutral">⇅</span>';return S.sortDir===1?' <span class="sort-arrow asc">↑</span>':' <span class="sort-arrow desc">↓</span>';};
  const scheduleHeaders=['批次','工站','工艺路线','设备','数量','开始时间','完成时间','加工 / 分钟'];
  const unscheduledHeaders=['批次','下一工站','工艺路线','数量','未排原因'];
  const headers=S.resultTab==='unscheduled'?unscheduledHeaders:scheduleHeaders;
- return `<div class="result-summary"><div><span class="ready">✓ 排产完成</span><h2 style="margin-top:9px">${S.job.station?esc(S.job.station):'全部工站'}生产安排</h2><small>${S.job.strategy==='quick'?'快速生成':'均衡优化'} · ${esc(S.job.dataset_filename||S.dataset?.filename||'历史数据集')}</small></div><div><small>已安排批次</small><strong class="value">${num(s.scheduled)}</strong></div><div><small>暂未安排</small><strong class="value">${num(s.unscheduled)}</strong></div><div><small>使用设备</small><strong class="value">${num(s.machinesUsed)}</strong></div></div><section class="panel">${heading}${tabs}<div class="controls" style="padding-top:18px"><select id="filter-station" aria-label="筛选结果工站">${stationOptions(S.filterStation)}</select><input id="filter-query" class="search" placeholder="搜索批次、设备、工站…" aria-label="模糊搜索批次和设备" value="${esc(S.filterQuery)}" style="max-width:240px"><span class="tiny">所有时间按北京时间（UTC+8）展示</span></div><div class="table-wrap"><table><thead><tr>${headers.map(h=>`<th class="sortable" data-sort="${esc(h)}">${esc(h)}${sortArrow(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(S.page*PAGE,(S.page+1)*PAGE).map(j=>S.resultTab==='unscheduled'?`<tr><td>${esc(j.job_id)}</td><td>${esc(j['下一工站'])}</td><td>${esc(j['工艺路线'])}</td><td>${num(j['数量'])}</td><td>${esc(j['未排原因'])}</td></tr>`:`<tr><td>${esc(j.job_id)}</td><td>${esc(j['工站'])}</td><td>${esc(j['工艺路线'])}</td><td><button class="text-button" data-machine="${esc(j['设备'])}">${esc(j['设备'])}</button></td><td>${num(j['数量'])}</td><td>${date(j['开始时间'])}</td><td>${date(j['完成时间'])}</td><td>${num(j['加工时间(分钟)'])}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">当前范围没有记录。</td></tr>'}</tbody></table></div>${pagination(rows.length)}</section><div class="file-list">${r.files.filter(f=>S.resultTab!=='flow'&&f.kind==='xlsx'&&f.station&&(!S.filterStation||f.station===S.filterStation)).map(f=>downloadLink(f.id,f.station+' 工作簿')).join('')}</div>`;
+ return `<div class="result-summary"><div><span class="ready">✓ 排产完成</span><h2 style="margin-top:9px">${S.job.station?esc(S.job.station):'全部工站'}生产安排</h2><small>${S.job.strategy==='quick'?'快速生成':'均衡优化'} · ${esc(S.job.dataset_filename||S.dataset?.filename||'历史数据集')}</small></div><div><small>已安排批次</small><strong class="value">${num(s.scheduled)}</strong></div><div><small>暂未安排</small><strong class="value">${num(s.unscheduled)}</strong></div><div><small>使用设备</small><strong class="value">${num(s.machinesUsed)}</strong></div></div><section class="panel">${heading}${tabs}<div class="controls" style="padding-top:18px"><select id="filter-station" aria-label="筛选结果工站">${stationOptions(S.filterStation)}</select><input id="filter-query" class="search" placeholder="搜索批次、设备、工站…" aria-label="模糊搜索批次和设备" value="${esc(S.filterQuery)}" style="max-width:240px"><span class="tiny">所有时间按北京时间（UTC+8）展示</span></div><div class="table-wrap"><table><thead><tr>${headers.map(h=>`<th class="sortable" data-sort="${esc(h)}">${esc(h)}${sortArrow(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(S.page*PAGE,(S.page+1)*PAGE).map(j=>S.resultTab==='unscheduled'?`<tr><td>${esc(j.job_id)}</td><td>${esc(j['下一工站'])}</td><td>${esc(j['工艺路线'])}</td><td>${num(j['数量'])}</td><td>${esc(j['未排原因'])}</td></tr>`:`<tr><td>${esc(j.job_id)}</td><td>${esc(j['工站'])}</td><td>${esc(j['工艺路线'])}</td><td><button class="text-button" data-machine="${esc(j['设备'])}">${esc(j['设备'])}</button></td><td>${num(j['数量'])}</td><td>${date(j['开始时间'])}</td><td>${date(j['完成时间'])}</td><td>${num(j['加工时间(分钟)'])}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">当前范围没有记录。</td></tr>'}</tbody></table></div>${pagination(rows.length)}</section><div class="file-list">${r.files.filter(f=>S.resultTab!=='flow'&&S.resultTab!=='overview'&&f.kind==='xlsx'&&f.station&&(!S.filterStation||f.station===S.filterStation)).map(f=>downloadLink(f.id,f.station+' 工作簿')).join('')}</div>`;
 }
 function history(){return `<section class="panel"><div class="panel-heading"><h2>排产任务记录</h2><button id="refresh-history" class="secondary">刷新记录 ↻</button></div><div class="table-wrap"><table><thead><tr><th>任务编号</th><th>数据集</th><th>排产范围</th><th>方案偏好</th><th>提交时间</th><th>状态</th><th>操作</th></tr></thead><tbody>${S.jobs.map(j=>`<tr><td>${j.id.slice(0,8)}</td><td>${esc(j.dataset_filename||S.datasets.find(d=>d.id===j.dataset_id)?.filename||'历史数据集')}</td><td>${esc(j.station||'全部工站')}</td><td>${j.strategy==='quick'?'快速生成':'均衡优化'}</td><td>${date(j.created_at)}</td><td>${badge(j.status)}</td><td><button class="text-button" data-job="${j.id}">${j.status==='succeeded'?'查看方案':'查看状态'} ↗</button></td></tr>`).join('')||'<tr><td colspan="7" class="empty">还没有排产任务，导入数据后生成第一份方案。</td></tr>'}</tbody></table></div></section>`;}
 function tablesCell(r,c){return `<td>${esc(String(r[c]??''))}</td>`;}
