@@ -89,6 +89,7 @@ STATIC={
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
     '/app.js': ('app.js', 'application/javascript; charset=utf-8'),
     '/flow.js': ('flow.js', 'application/javascript; charset=utf-8'),
+    '/overview.js': ('overview.js', 'application/javascript; charset=utf-8'),
     '/flow.css': ('flow.css', 'text/css; charset=utf-8'),
     '/style.css': ('style.css', 'text/css; charset=utf-8'),
     '/format.css': ('format.css', 'text/css; charset=utf-8'),
