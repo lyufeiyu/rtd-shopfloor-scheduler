@@ -530,6 +530,7 @@ window.PackageOverview = (() => {
   let lastResult;
   let selectedOrder = '', selectedBatch = '', selectedStation = '', riskOnly = false;
   let selectedPeriod = null, zoom = 1;
+  let orderPage = 0, orderPageSize = 20;
 
   function build(flow) {
     const batches = new Map(), groups = new Map(), tasks = [];
@@ -634,6 +635,8 @@ window.PackageOverview = (() => {
       selectedPeriod = null;
       zoom = 1;
       riskOnly = false;
+      orderPage = 0;
+      orderPageSize = 20;
       lastResult = result;
     }
     if (!result?.batchFlow?.batches?.length) {
@@ -644,11 +647,13 @@ window.PackageOverview = (() => {
     const late = orders.filter(order => order.lateDays > 0).length;
     const resource = real ? '产能位' : '设备';
     const tpLimit = real ? Number(result.schedule?.find(row=>row['工站']==='TP')?.['实际产能']) : NaN;
+    const usedMachines = new Set(tasks.map(task => task.machine)).size;
     const kpis = [
       ['制造单', quantity(orders.length), '张'],
       ['排入方案', quantity(batches.size), '批'],
       ['计划数量', quantity(orders.reduce((n,o) => n + o.quantity, 0)), '只'],
-      real ? ['预计超交期', quantity(late), '单'] : ['已排工序', quantity(tasks.length), '道']
+      real ? ['预计超交期', quantity(late), '单'] : ['已排工序', quantity(tasks.length), '道'],
+      [resource, quantity(usedMachines), real ? '位' : '台']
     ];
     host.innerHTML = `
       <header class="plan-hero">
@@ -684,6 +689,7 @@ window.PackageOverview = (() => {
         <p>${real?'预计完工取末批 TS 完工时刻。逾期以北京时间按日历日期计算，交期当天完工计为按期。':'按制造单汇总本次方案中已排入的批次。'}</p></div>
         <div class="plan-order-controls"><input id="plan-order-search" type="search" placeholder="搜索制造单" aria-label="搜索制造单">${real?'<label><input id="plan-risk" type="checkbox">只看超交期</label>':''}</div></div>
         <div class="table-wrap plan-table"><table><thead><tr><th>制造单</th><th>计划数量</th><th>批次</th>${real?'<th>发料时间</th><th>交期</th>':''}<th>${real?'预计完工':'最晚计划结束'}</th>${real?'<th>交付预判</th>':''}<th>排程</th></tr></thead><tbody id="plan-order-rows"></tbody></table></div>
+        <div id="plan-order-pagination" class="pagination" role="navigation" aria-label="制造单计划分页"></div>
       </section>`;
 
     const find = selector => host.querySelector(selector);
@@ -693,14 +699,55 @@ window.PackageOverview = (() => {
     orderSelect.innerHTML = subOption('','全部制造单') + orders.map(({order})=>subOption(order)).join('');
     orderSelect.value = selectedOrder;
 
+    function renderOrderPagination(count) {
+      const pages = Math.max(1, Math.ceil(count / orderPageSize));
+      if (orderPage >= pages) orderPage = pages - 1;
+      if (orderPage < 0) orderPage = 0;
+      const box = find('#plan-order-pagination');
+      box.innerHTML = `<span>共 ${quantity(count)} 条 · 第 ${orderPage+1} / ${pages} 页</span>
+        <div class="plan-order-paging">
+          <label class="plan-page-size">每页 <input id="plan-order-page-size" type="number" min="1" max="200" value="${orderPageSize}" aria-label="每页数据条数"> 条</label>
+          <button type="button" id="plan-order-prev" ${orderPage<=0?'disabled':''}>← 上一页</button>
+          <span class="page-jump"><input id="plan-order-page-input" type="number" min="1" max="${pages}" value="${orderPage+1}" aria-label="跳转到页码" title="输入页码后按回车跳转"><span>/${pages} 页</span></span>
+          <button type="button" id="plan-order-next" ${(orderPage+1)*orderPageSize>=count?'disabled':''}>下一页 →</button>
+        </div>`;
+      box.querySelector('#plan-order-prev').onclick = () => { orderPage--; updateOrders(); };
+      box.querySelector('#plan-order-next').onclick = () => { orderPage++; updateOrders(); };
+      const pageInput = box.querySelector('#plan-order-page-input');
+      pageInput.onkeydown = e => {
+        if (e.key !== 'Enter') return;
+        const value = parseInt(pageInput.value, 10);
+        if (Number.isInteger(value) && value >= 1 && value <= pages) { orderPage = value - 1; updateOrders(); }
+        else pageInput.value = orderPage + 1;
+      };
+      pageInput.onblur = () => {
+        const value = parseInt(pageInput.value, 10);
+        if (!Number.isInteger(value) || value < 1 || value > pages) pageInput.value = orderPage + 1;
+      };
+      const sizeInput = box.querySelector('#plan-order-page-size');
+      sizeInput.onchange = () => {
+        let value = parseInt(sizeInput.value, 10);
+        if (!Number.isInteger(value)) value = 20;
+        value = Math.min(200, Math.max(1, value));
+        orderPageSize = value;
+        orderPage = 0;
+        updateOrders();
+      };
+    }
+
     function updateOrders() {
       const search = find('#plan-order-search').value.trim().toLowerCase();
       const rows = orders.filter(o => (!riskOnly || o.lateDays > 0) && o.order.toLowerCase().includes(search));
-      find('#plan-order-rows').innerHTML = rows.map(o => `<tr><td><span class="plan-order-dot" style="--order:${orderColors.get(o.order)}"></span><strong>${esc(o.order)}</strong></td>
+      const pages = Math.max(1, Math.ceil(rows.length / orderPageSize));
+      if (orderPage >= pages) orderPage = pages - 1;
+      if (orderPage < 0) orderPage = 0;
+      const paged = rows.slice(orderPage * orderPageSize, (orderPage + 1) * orderPageSize);
+      find('#plan-order-rows').innerHTML = paged.map(o => `<tr><td><span class="plan-order-dot" style="--order:${orderColors.get(o.order)}"></span><strong>${esc(o.order)}</strong></td>
         <td>${quantity(o.quantity)} 只</td><td>${quantity(o.batches)}</td>${real?`<td>${at(o.release,fullTime)}</td><td>${esc(o.due)}</td>`:''}<td>${at(o.finish,real?fullTime:time)}</td>
         ${real?`<td>${o.lateDays>0?explainDelivery(o,batches.values()):'<span class="plan-status">预计按期</span>'}</td>`:''}
         <td><button type="button" class="text-button" data-plan-order="${esc(o.order)}">查看 →</button></td></tr>`).join('') ||
         `<tr><td colspan="${real?8:5}" class="empty">没有匹配的订单。</td></tr>`;
+      renderOrderPagination(rows.length);
     }
 
     function renderChart() {
@@ -852,14 +899,15 @@ window.PackageOverview = (() => {
       zoom = 1;
       renderChart();
     };
-    find('#plan-order-search').oninput = updateOrders;
+    find('#plan-order-search').oninput = () => { orderPage = 0; updateOrders(); };
     if (real) {
       const risk = find('#plan-risk');
       risk.checked = riskOnly;
-      risk.onchange = () => { riskOnly = risk.checked; updateOrders(); };
+      risk.onchange = () => { riskOnly = risk.checked; orderPage = 0; updateOrders(); };
       const shortcut = find('#plan-open-risks');
       if (shortcut) shortcut.onclick = () => {
         riskOnly = risk.checked = true;
+        orderPage = 0;
         find('#plan-order-search').value = '';
         updateOrders();
         find('#plan-orders-title').scrollIntoView({block:'start'});
