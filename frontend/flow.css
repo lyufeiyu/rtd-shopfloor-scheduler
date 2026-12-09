@@ -79,48 +79,101 @@
   .flow-now strong {font-size:17px}
   .flow-legend {grid-template-columns:1fr}
 }
-/* ---- tab4 总体排产方案 ---- */
-.panel-ov{overflow:visible}
-.ov-filters {display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; margin:16px 0 6px}
-.ov-drop {position:relative; display:inline-flex}
-.ov-drop-toggle {display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:4px 12px; border:1px solid var(--flow-grid); border-radius:6px; background:var(--white); color:var(--ink); font-weight:650; cursor:pointer}
-.ov-drop-toggle b {font-weight:750; color:#27665f}
-.ov-chevron {font-size:11px; color:var(--muted); transition:rotate .15s}
-.ov-drop-toggle[aria-expanded="true"] .ov-chevron {rotate:180deg}
-.ov-drop-panel {position:absolute; z-index:20; top:calc(100% + 6px); left:0; width:min(340px,78vw); padding:10px; border:1px solid var(--flow-grid); border-radius:9px; background:#fff; box-shadow:0 10px 28px #0d2b2e26}
-.ov-drop-panel[hidden] {display:none}
-.ov-orders-search {width:100%; min-height:36px; padding:4px 10px; border:1px solid var(--flow-grid); border-radius:5px; background:#fbfdfd; color:var(--ink); box-sizing:border-box}
-.ov-orders-actions {display:flex; justify-content:flex-end; gap:6px; margin-top:8px}
-.ov-mini {border:1px solid var(--flow-grid); border-radius:5px; background:var(--white); color:#27665f; font-size:12px; padding:3px 10px; cursor:pointer}
-.ov-mini:hover {background:#eef6f4}
-.ov-orders-list {display:flex; flex-direction:column; gap:1px; max-height:min(300px,52vh); margin-top:8px; overflow-y:auto}
-.ov-opt {display:flex; align-items:center; gap:8px; padding:3px 8px; border-radius:5px; font-size:13px; line-height:1.3; color:#354f58; cursor:pointer}
-.ov-opt:hover {background:#f0f7f5}
-.ov-opt input {accent-color:#137d78; flex:none; width:13px; height:13px; margin:0}
-.ov-opt-all {font-weight:700; color:#193e42}
-.ov-opt-sep {height:1px; margin:3px 0; background:#e6efef}
-.ov-empty {margin:0; padding:6px 8px; color:var(--muted); font-size:13px}
-.ov-stations {display:inline-flex; flex-wrap:wrap; gap:6px}
-.ov-station-btn {display:inline-flex; align-items:baseline; gap:5px; min-height:32px; padding:2px 12px; border:1px solid var(--flow-grid); border-radius:999px; background:var(--white); color:#48636c; font-size:13px; font-weight:650; cursor:pointer}
-.ov-station-btn.active {border-color:#137d78; background:#137d78; color:#fff}
-.ov-station-sub {font-size:11px; font-weight:400; opacity:.8}
-.ov-stats {display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; margin-top:2px; color:var(--muted); font-size:13px}
-.ov-stats b {color:var(--ink); font-size:16px; font-weight:750}
-.ov-device b {font-size:13.5px}
-.ov-device span {font-size:11.5px}
-.ov-opt-extra {margin-left:auto; padding-left:12px; color:var(--muted); font-size:11.5px; font-variant-numeric:tabular-nums; white-space:nowrap}
-.ov-tip-note {padding:12px 2px 2px; color:var(--muted); font-size:12px; text-align:right}
-.ov-tip {position:fixed; z-index:60; display:grid; gap:4px; min-width:200px; max-width:min(340px,82vw); padding:11px 13px 12px; border-radius:10px; background:#17323a; color:#e8f2f0; font-size:12.5px; box-shadow:0 12px 30px #0d2b2e59; pointer-events:none}
-.ov-tip[hidden] {display:none}
-.ov-tip::before {content:''; position:absolute; inset:0 auto auto 0; width:4px; border-radius:10px 0 0 10px; background:var(--tip-color, #137d78)}
-.ov-tip-title {display:flex; align-items:center; gap:8px; margin-bottom:2px; font-variant-numeric:tabular-nums}
-.ov-tip-title b {font-size:13.5px; color:#fff}
-.ov-tip-title em {padding:1px 7px; border-radius:999px; background:#7fd1c0; color:#0c3a33; font-size:10.5px; font-style:normal; font-weight:750}
-.ov-tip-row {display:grid; grid-template-columns:auto 1fr; gap:4px 12px; align-items:baseline}
-.ov-tip-row span {color:#8fb5b2}
-.ov-tip-row b {color:#f2f8f6; font-weight:650; text-align:right; font-variant-numeric:tabular-nums}
-@media(max-width:650px) {
-  .ov-filters {align-items:stretch; flex-direction:column}
-  .ov-stations {flex-wrap:wrap}
-  .ov-drop-panel {width:78vw}
+
+/* 排产方案总览 */
+.result-board-toolbar {display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 clamp(12px,2vw,24px); border-bottom:1px solid #d9e5e7}
+.result-board-toolbar .result-tabs {padding:0; min-width:0; border:0; overflow:auto; scrollbar-width:thin}
+.result-board-toolbar .result-tabs button {white-space:nowrap}
+.result-board-toolbar .result-downloads {flex-shrink:0; margin:8px 0}
+.result-board-toolbar .result-downloads a {min-height:36px; padding:8px 13px; font-size:13px}
+.package-overview {background:#eef3f5; padding:clamp(12px,2vw,24px); min-width:0}
+.plan-hero {background:linear-gradient(120deg,#142e3a 4%,#184b51); color:#fff; padding:clamp(16px,2.3vw,26px); border-radius:14px}
+.plan-hero-head,.plan-section-head,.plan-selection {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px}
+.plan-eyebrow {color:#a5d9d4; font-size:12px; font-weight:700; letter-spacing:.06em; margin:0 0 6px}
+.plan-hero h2 {font-size:clamp(24px,3vw,35px); margin:0; color:inherit; line-height:1.2}
+.plan-subtitle {color:#cee3e6; font-size:13px; margin:8px 0 0}
+.plan-source {color:#d8eeed; font-size:12px; border:1px solid #ffffff48; padding:5px 10px; border-radius:6px}
+.plan-kpis {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:20px}
+.plan-kpi {display:grid; gap:4px; padding:9px 14px; border:1px solid #ffffff28; border-radius:9px; background:#ffffff0d; font-variant-numeric:tabular-nums}
+.plan-kpi button {all:unset; display:grid; gap:4px; cursor:pointer}
+.plan-kpi button:focus-visible {outline:2px solid #ffd0aa; outline-offset:3px}
+.plan-kpi span {font-size:12px; color:#cbe3e6}
+.plan-kpi strong {font-size:clamp(18px,2.6vw,32px); line-height:1.3; overflow-wrap:anywhere}
+.plan-kpi strong small {font-size:12px; color:#cbe3e6; font-weight:500}
+.plan-kpi.risk {border-color:#fdc59d75}
+.plan-kpi.risk strong {color:#ffd0aa}
+.plan-card {min-width:0; margin-top:16px; padding:clamp(12px,2vw,21px); border:1px solid #d9e5e7; border-radius:13px; background:#fff}
+.plan-section-head h3 {margin:0; font-size:20px; color:#183642}
+.plan-section-head p,.plan-legend {margin:4px 0 0; color:#506974; font-size:12px}
+.plan-stations {display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; margin:15px 0}
+.plan-stations button {display:grid; gap:4px; text-align:left; min-width:0; color:#23434f; background:#f5f8f8; border:1px solid #dbe8e9; border-radius:8px; padding:9px 10px; cursor:pointer; font-size:12px}
+.plan-stations button strong {font-size:15px; margin-right:2px}
+.plan-stations button small {color:#506974; font-size:11px}
+.plan-stations button:hover,.plan-stations button[aria-pressed="true"] {background:#dbefed;border-color:#5ba8a3; color:#005851}
+.plan-controls,.plan-order-controls {display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center}
+.plan-controls label,.plan-order-controls label {display:flex; align-items:center; gap:6px; font-size:12px; font-weight:650; color:#334f5a; max-width:100%}
+.plan-controls select,.plan-order-controls input[type=search] {min-height:35px; max-width:100%; border-color:#cfdee0; font-size:13px; padding:6px 9px}
+.plan-order-controls input[type=search] {width:min(210px,100%)}
+.plan-controls .secondary,.plan-selection .secondary {min-height:35px; padding:5px 10px; font-size:12px}
+.plan-legend {margin:11px 0 7px}
+.plan-chart-tools {display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:9px 0 7px}
+.plan-chart-tools .plan-legend {margin:0}
+.plan-zoom {display:flex; align-items:center; gap:6px}
+.plan-zoom button {padding:0; min-width:30px; min-height:28px}
+.plan-zoom output {min-width:3ch; text-align:center; font-variant-numeric:tabular-nums}
+.plan-scroll {width:100%; max-height:405px; overflow:auto; border:1px solid #dce7e9; border-radius:8px; overscroll-behavior-x:contain}
+.plan-tracks {--lane-name:108px; min-width:calc(var(--lane-name) + var(--zoom) * max(100% - var(--lane-name),var(--bins) * var(--cell-width))); background:#fff; font-size:12px}
+.plan-track-row {display:grid; grid-template-columns:var(--lane-name) minmax(0,1fr); min-height:32px; border-bottom:1px solid #e5edef}
+.plan-track-row:last-child {border-bottom:0}
+.plan-track-name {position:sticky; left:0; z-index:2; display:flex; align-items:center; gap:5px; padding:4px 9px; border-right:1px solid #dfe9ec; color:#264753; background:#f7fafb; overflow-wrap:anywhere}
+.plan-track-data {min-width:0; align-content:center; background:repeating-linear-gradient(to right,transparent 0 calc(100% / var(--bins) - 1px),#e7eef0 calc(100% / var(--bins) - 1px) calc(100% / var(--bins)))}
+.plan-axis {position:sticky; z-index:3; top:0; color:#37545e; background:#eef4f5; font-variant-numeric:tabular-nums}
+.plan-axis .plan-track-name,.plan-group .plan-track-name {background:#eef4f5}
+.plan-group {min-height:28px; background:#edf4f4; color:#506974}
+.plan-group .plan-track-data {padding-left:8px}
+.plan-bins {display:grid; grid-template-columns:repeat(var(--bins),minmax(0,1fr)); align-items:center; text-align:center}
+.plan-bins span {font-size:11px; overflow-wrap:anywhere; padding:3px}
+.plan-ticks {position:relative; text-align:left}
+.plan-ticks span {border-left:1px solid #b8cdd2; white-space:nowrap}
+.plan-ticks .plan-end-tick {position:absolute; right:0; border-left:0; border-right:1px solid #b8cdd2}
+.plan-density {border:0; border-radius:4px; margin:3px; height:24px; padding:0; background:rgb(6 118 112 / var(--level)); color:#133b44; font-weight:700; cursor:pointer}
+.plan-density.strong {color:#fff}
+.plan-density:hover:not(:disabled) {outline:2px solid #074f55; outline-offset:-2px}
+.plan-density:disabled {color:#9db1b7; cursor:default; opacity:1}
+.plan-task-lane {height:22px; position:relative}
+.plan-task {position:absolute; top:3px; height:16px; padding:0; border:0; border-radius:3px; background:var(--order,#137f78); color:white; overflow:hidden; white-space:nowrap; cursor:pointer; font-size:10px; text-align:left; display:flex; flex-wrap:wrap; align-content:flex-start; align-items:center}
+.plan-task.wip {background:repeating-linear-gradient(135deg,var(--order) 0 5px,#fff5 5px 8px),var(--order)}
+/* 放不下完整批号时，标签换到色条的可视区域外。 */
+.plan-task::before {content:""; flex:0 0 1px; height:16px}
+.plan-task span {flex:none; padding-inline:2px 3px; line-height:16px}
+.plan-task:hover,.plan-task:focus-visible {z-index:1; outline:2px solid #132f39; outline-offset:1px}
+.plan-selection {margin-top:9px; padding:9px 12px; border-radius:7px; background:#e6f2f0; color:#1d4850; font-size:13px}
+.plan-selection[hidden] {display:none}
+.plan-selection > div {min-width:0; overflow-wrap:anywhere}
+.plan-selection p {margin:2px 0 0; font-size:12px}
+.plan-table {margin-top:12px}
+.plan-table table {min-width:590px}
+.plan-table th,.plan-table td {padding:9px 11px; white-space:nowrap; font-variant-numeric:tabular-nums}
+.plan-order-dot {display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; background:var(--order)}
+.plan-status {background:#e1f1eb; color:#19634b; border-radius:5px; padding:4px 7px; font-size:12px}
+.plan-status.late {background:#f9e7de; color:#9d4125}
+.plan-delay {min-width:156px}
+.plan-delay summary {cursor:pointer; width:max-content}
+.plan-delay > div {max-width:300px; white-space:normal; font-size:12px; line-height:1.6; padding:4px 0; overflow-wrap:anywhere}
+.plan-delay p {margin:3px 0}
+.plan-external td {vertical-align:top}
+.plan-external summary {cursor:pointer; color:#176963}
+.plan-external ul {list-style:none; padding:0; margin:6px 0}
+.plan-external li {display:grid; gap:2px; margin:0 0 6px}
+.plan-external li button {justify-self:start}
+.plan-external li span {color:#506974; font-size:12px}
+@media(max-width:850px) {
+  .plan-stations {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:540px) {
+  .result-board-toolbar {align-items:flex-start; flex-direction:column-reverse; gap:0}
+  .result-board-toolbar .result-tabs {max-width:100%}
+  .plan-kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .plan-kpi {padding:8px 10px}
+  .plan-tracks {--lane-name:89px}
 }

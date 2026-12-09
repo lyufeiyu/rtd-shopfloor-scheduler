@@ -89,7 +89,6 @@ STATIC={
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
     '/app.js': ('app.js', 'application/javascript; charset=utf-8'),
     '/flow.js': ('flow.js', 'application/javascript; charset=utf-8'),
-    '/overview.js': ('overview.js', 'application/javascript; charset=utf-8'),
     '/flow.css': ('flow.css', 'text/css; charset=utf-8'),
     '/style.css': ('style.css', 'text/css; charset=utf-8'),
     '/format.css': ('format.css', 'text/css; charset=utf-8'),
@@ -735,8 +734,8 @@ class Handler(BaseHTTPRequestHandler):
             if not dataset_available(dataset_id): return self.error('数据集文件已丢失，请重新导入。',404)
             meta=public_dataset(row)
             if station and station not in meta['stations']: raise ValueError('工站不在当前数据集中。')
-            if meta.get('format')=='sot23-shift-mes' and (station or strategy!='quick'):
-                raise ValueError('按班产能版 MES 使用六工站连续排产，请选全部工站和快速生成。')
+            if meta.get('format') in ('sot23-shift-mes', 'sot23-order-mes') and (station or strategy!='quick'):
+                raise ValueError('当前 MES 数据使用六工站连续排产，请选择全部工站和快速生成。')
             if len(query("SELECT id FROM jobs WHERE status IN ('queued','running')"))>=8: return self.error('排产队列已满，请稍后再试。',429)
             job_id=uuid.uuid4().hex
             write('INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?)',(job_id,dataset_id,strategy,station,'queued',now(),None,None,None))

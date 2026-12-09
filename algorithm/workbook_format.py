@@ -7,7 +7,7 @@ from openpyxl.utils import get_column_letter
 
 TIME_COLUMNS = {
     '开始时间', '完成时间', '结束时间', '投产时间', '预计完成时间',
-    'start_time', 'finish_time',
+    'start_time', 'finish_time', '就绪时间', '发料时间', '预计完工',
 }
 TIME_FORMAT = 'yyyy-mm-dd hh:mm:ss'
 SUMMARY_WORKBOOK_VERSION = 2

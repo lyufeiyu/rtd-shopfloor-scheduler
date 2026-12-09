@@ -5,15 +5,13 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import math
 from pathlib import Path
-import sys
 
 from openpyxl import load_workbook
 
 from product_data import DatasetError, MAX_SHEET_ROWS, text
 from provenance import file_sha256
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ljw-algorithm'))
-from schedule import DAY, SHIFT, STATIONS, schedule_rows, tp_daily_limits
+from shift_schedule import DAY, SHIFT, STATIONS, schedule_rows, tp_daily_limits
 
 FORMAT = 'sot23-shift-mes'
 OVERVIEW = '数据概览'

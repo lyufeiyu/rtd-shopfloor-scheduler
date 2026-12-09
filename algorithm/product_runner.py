@@ -33,6 +33,7 @@ from product_data import (
 from provenance import engine_info
 from validation import validate_result
 import shift_mes
+import order_mes
 from workbook_format import SUMMARY_WORKBOOK_VERSION, format_summary_workbook
 
 
@@ -578,6 +579,14 @@ def _enrich_source_from_metadata(data, dataset_path):
         data['source']['tables'] = saved_metadata.get('sourceTables', {})
 
 
+def mes_schedule_records(frame, time_columns):
+    """把 Excel 使用的北京时间转换为 JSON 时间戳。"""
+    api_frame = frame.copy()
+    for column in time_columns:
+        api_frame[column] = pd.to_datetime(api_frame[column]).dt.tz_localize('Asia/Shanghai')
+    return safe_records(api_frame)
+
+
 def run_shift_mes(data, out):
     """沿六工站排产，复用系统结果表与下载接口。"""
     started = time.monotonic()
@@ -599,7 +608,7 @@ def run_shift_mes(data, out):
     result = shift_mes.dashboard(data)
     result.update(
         summaryWorkbookVersion=SUMMARY_WORKBOOK_VERSION,
-        schedule=safe_records(schedule), files=files,
+        schedule=mes_schedule_records(schedule, ('开始时间', '完成时间')), files=files,
         batchFlow=shift_mes.replay(data, plan, 'SOT-23-13R 按班产能版 MES'),
         summary=dict(scheduled=int(schedule['批次'].nunique()), operations=len(schedule),
                      unscheduled=0, machinesUsed=int(schedule['设备'].nunique()),
@@ -607,6 +616,39 @@ def run_shift_mes(data, out):
     )
     _write_result_archive(out, files)
     dump(out / 'result.json', result)
+
+
+def run_order_mes(data, out, filename):
+    started = time.monotonic()
+    progress(out, 25, 'scheduling', '按订单拆批，沿六工站安排计划产能位')
+    try:
+        rows, batch_flow = order_mes.results(data, filename)
+    except (ValueError, OverflowError) as exc:
+        raise DatasetError(str(exc)) from exc
+    progress(out, 85, 'exporting', '正在生成计划排程、订单交付和可视化结果')
+    frame = pd.DataFrame(rows).sort_values('开始时间', kind='stable')
+    plan = frame.drop(columns=['job_id']).rename(columns={'批次': '计划批号', '设备': '计划产能位',
+                                                           '实际产能': '目标产能'})
+    delivery = pd.DataFrame(batch_flow['orders'])
+    for column in ('release', 'finish'):
+        delivery[column] = pd.to_datetime(delivery[column], unit='ms', utc=True).dt.tz_convert('Asia/Shanghai').dt.tz_localize(None)
+    delivery.columns = ['制造单号', '产品代码', '计划数量', '计划批数', '发料时间', '交期日期', '预计完工', '逾期天数']
+    with pd.ExcelWriter(out/'summary.xlsx', engine='openpyxl') as writer:
+        plan.to_excel(writer, sheet_name='计划排程', index=False)
+        delivery.to_excel(writer, sheet_name='订单交付', index=False)
+        format_summary_workbook(writer.book)
+
+    files = [dict(id='summary.xlsx', name='SOT-23-13R 订单排产方案.xlsx', kind='xlsx')]
+    result = order_mes.dashboard(data)
+    result.update(
+        summaryWorkbookVersion=SUMMARY_WORKBOOK_VERSION, files=files, batchFlow=batch_flow,
+        schedule=mes_schedule_records(frame, ('就绪时间', '开始时间', '完成时间')),
+        summary=dict(scheduled=len(batch_flow['batches']), operations=len(rows), unscheduled=0,
+                     machinesUsed=int(frame['设备'].nunique()), duration=round(time.monotonic()-started, 2),
+                     strategy=STRATEGY_QUICK),
+    )
+    _write_result_archive(out, files)
+    dump(out/'result.json', result)
 
 
 def main():
@@ -623,6 +665,17 @@ def main():
                 'loading',
                 '正在读取生产数据与设备约束',
             )
+
+        order_data = order_mes.load_order_mes(cli.dataset)
+        if order_data is not None:
+            if cli.action == 'validate':
+                dump(output_directory/'metadata.json', order_mes.metadata(order_data))
+                dump(output_directory/'dashboard.json', order_mes.dashboard(order_data))
+            else:
+                if cli.station or cli.strategy != STRATEGY_QUICK:
+                    raise DatasetError('订单计划使用六工站连续排产，请选全部工站和快速生成。')
+                run_order_mes(order_data, output_directory, 'SOT-23-13R MES 订单计划')
+            return
 
         shift_data = shift_mes.load_shift_mes(cli.dataset)
         if shift_data is not None:

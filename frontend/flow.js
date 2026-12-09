@@ -340,8 +340,9 @@ window.PackageFlow = (() => {
       return;
     }
     const tasks = batch.steps;
+    const orderPlan = data.mode === 'order-plan';
     const byStation = new Map(tasks.map(t => [t.station, t]));
-    const start = Math.min(data.snapshot, tasks[0]?.start ?? data.snapshot);
+    const start = orderPlan ? (tasks[0]?.ready ?? data.snapshot) : Math.min(data.snapshot, tasks[0]?.start ?? data.snapshot);
     const end = tasks.at(-1)?.end ?? start;
     const span = Math.max(1, end - start);
     const position = time => (time - start) / span * 100;
@@ -360,7 +361,9 @@ window.PackageFlow = (() => {
         const previous = task && tasks[tasks.indexOf(task)-1];
         const left = task ? position(task.start) : 0;
         const right = task ? position(task.end) : 0;
-        const ready = previous ? position(previous.end) : 0;
+        const readyTime = task?.ready ?? previous?.end ?? start;
+        const ready = position(readyTime);
+        const waitMinutes = task ? Math.ceil((task.start-readyTime)/60000) : 0;
         const kind = station==='TP' ? 'external' : task?.wip ? 'wip' : 'planned';
         const status = task ? esc(task.machine) : (i < firstStation || !tasks.length ? '已过站' : '无排程');
         return `<div class="flow-lane" data-station="${station}">
@@ -368,15 +371,15 @@ window.PackageFlow = (() => {
           <div class="flow-track">
            <span class="flow-device ${task?'':'missing'}" style="--label:${left}%">${status}</span>
            ${previous ? `<i class="flow-transfer" style="--left:${ready}%"></i>` : ''}
-           ${task && left>ready ? `<i class="flow-wait" style="--left:${ready}%;--width:${left-ready}%"></i>` : ''}
+           ${task && left>ready ? `<i class="flow-wait" style="--left:${ready}%;--width:${left-ready}%" title="等待 ${waitMinutes} 分钟"></i>` : ''}
            ${task ? `<i class="flow-segment ${kind}" style="--left:${left}%;--width:${right-left}%" title="${esc(task.machine)} · ${dateTime.format(task.start)} 至 ${dateTime.format(task.end)}"></i>` : ''}
           </div></div>`;
       }).join('')}
       ${tasks.length ? '<div class="flow-playhead" aria-hidden="true"><i></i></div><div class="flow-cursor" aria-hidden="true"><i></i></div>' : ''}`;
 
     host.querySelector('#flow-details').innerHTML = tasks.length ? `
-      <div class="table-wrap"><table><thead><tr><th>工站</th><th>设备</th><th>工艺</th><th>开工时间</th><th>完工时间</th><th>来源</th></tr></thead>
-      <tbody>${tasks.map(t=>`<tr data-step="${t.station}"><td><button class="text-button" data-time="${t.start}">${t.station}</button></td><td>${esc(t.machine)}</td><td>${esc(t.process)}</td><td>${dateTime.format(t.start)}</td><td>${dateTime.format(t.end)}</td><td>${t.wip?'在制':'计划'}</td></tr>`).join('')}</tbody></table></div>`
+      <div class="table-wrap"><table><thead><tr><th>工站</th><th>${orderPlan?'产能位':'设备'}</th><th>工艺</th><th>${orderPlan?'计划开工':'开工时间'}</th><th>预计完工</th><th>${orderPlan?'开工前等待':'来源'}</th></tr></thead>
+      <tbody>${tasks.map(t=>`<tr data-step="${t.station}"><td><button class="text-button" data-time="${t.start}">${t.station}</button></td><td>${esc(t.machine)}</td><td>${esc(t.process)}</td><td>${dateTime.format(t.start)}</td><td>${dateTime.format(t.end)}</td><td>${orderPlan?`${Math.ceil((t.start-t.ready)/60000)} 分钟`:t.wip?'在制':'计划'}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="flow-empty">该批次在快照时已进入出货，本方案无后续排程。</p>';
 
     if (!tasks.length) return;
@@ -447,17 +450,20 @@ window.PackageFlow = (() => {
     frame = 0;
   }
 
-  function mount(element, result) {
+  function mount(element, result, initialBatch) {
     const next = result || RTD_BATCH_FLOW;
     if (next !== data) {
       data = next;
       activeBatch = 0;
       elapsed = 0;
     }
+    const index = initialBatch ? data.batches.findIndex(b=>b.id===initialBatch) : -1;
+    if (index>=0) { activeBatch=index; elapsed=0; }
+    const orderPlan = data.mode === 'order-plan';
     batchQuery = '';
     host = element;
     host.innerHTML = `<div class="flow-head"><div><p class="flow-product">SOT-23-13R · ${result?'本次排产':'模拟 MES 示例'}</p><h2>批次流转回放</h2></div>
-      <div class="flow-source" title="${esc(data.workbook)}">数据快照 ${dateTime.format(data.snapshot)} · 北京时间</div></div>
+      <div class="flow-source" title="${esc(data.workbook)}">${orderPlan?'计划回放':'数据快照 '+dateTime.format(data.snapshot)} · 北京时间</div></div>
       <div class="flow-body">
         <div class="flow-batch"><label for="flow-batch">选择批次</label><input id="flow-batch-search" type="search" placeholder="搜索批次 / 制造单 / 设备 / 工艺" aria-label="搜索批次">
           <select id="flow-batch"></select>
@@ -472,14 +478,14 @@ window.PackageFlow = (() => {
         <div class="flow-chart-wrap"><div id="flow-chart" class="flow-chart" aria-label="工站排程时间轴"></div></div>
         <dl class="flow-legend">
           <div><dt><i class="planned" aria-hidden="true"></i>计划加工</dt><dd>本次排程安排的厂内工序，显示计划开工到预计完工。</dd></div>
-          <div><dt><i class="wip" aria-hidden="true"></i>在制加工</dt><dd>数据快照时已在设备上加工，沿用原设备和开工时间，完工时间由系统估算。</dd></div>
+          ${!orderPlan?'<div><dt><i class="wip" aria-hidden="true"></i>在制加工</dt><dd>数据快照时已在设备上加工，沿用原设备和开工时间，完工时间由系统估算。</dd></div>':''}
           <div><dt><i class="external" aria-hidden="true"></i>TP 外协</dt><dd>批次送出做电镀，紫条从送出延伸到预计回厂。新排的外协按 24 小时估算。</dd></div>
           <div class="flow-legend-markers">
-            <dt><i class="waiting" aria-hidden="true"></i>等候 / 换站</dt><dd class="flow-visually-hidden">虚线连接相邻工序并标出等待时段。</dd>
+            <dt><i class="waiting" aria-hidden="true"></i>开工前等待</dt><dd class="flow-visually-hidden">虚线标出从工序就绪到计划开工的时段。</dd>
             <dt><i class="cursor" aria-hidden="true"></i>批次位置</dt><dd class="flow-visually-hidden">橙色标记随回放推进。</dd>
           </div>
         </dl>
-        <details class="flow-details"><summary>工序明细</summary><div id="flow-details"></div></details>
+        <details class="flow-details" ${orderPlan?'open':''}><summary>工序明细</summary><div id="flow-details"></div></details>
       </div>`;
     renderBatchOptions();
     host.querySelector('#flow-batch').onchange = e => {
@@ -498,4 +504,371 @@ window.PackageFlow = (() => {
   }
 
   return {mount, stop, workbook:RTD_BATCH_FLOW.workbook};
+})();
+
+'use strict';
+window.PackageOverview = (() => {
+  const stations = ['DB','WB','MD','TP','CP','TS'];
+  const names = {DB:'固晶',WB:'焊线',MD:'塑封',TP:'电镀外协',CP:'切筋',TS:'测试'};
+  const colors = ['#137f78','#4568a7','#8b5c9e','#b66421','#38743f','#bb506b','#00829c','#766539','#5543a5','#a84831',
+    '#385768','#7c4777','#727e32','#644b37','#4b556f','#aa4952','#245c46','#7569ac','#8c5f19','#143952'];
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const date = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit'});
+  const calendarDate = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
+  const time = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const fullTime = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const count = new Intl.NumberFormat('zh-CN');
+  const day = 86400000;
+  const cnOffset = 8 * 3600000;
+  const quantity = n => count.format(n || 0);
+  const at = (value, format=time) => Number.isFinite(value) ? format.format(value) : '—';
+  const dayStart = value => Math.floor((value+cnOffset)/day)*day-cnOffset;
+  const duration = ms => {
+    const minutes = Math.max(1,Math.round(ms / 60000));
+    return minutes < 60 ? `${minutes} 分钟` : `${Math.floor(minutes/60)} 小时 ${minutes%60} 分钟`;
+  };
+  let lastResult;
+  let selectedOrder = '', selectedBatch = '', selectedStation = '', riskOnly = false;
+  let selectedPeriod = null, zoom = 1;
+
+  function build(flow) {
+    const batches = new Map(), groups = new Map(), tasks = [];
+    for (const batch of flow.batches) {
+      const {id, order, quantity, steps} = batch;
+      if (!steps.length) continue;
+      batches.set(id, batch);
+      if (!groups.has(order)) groups.set(order, {order, batches:0, quantity:0, finish:NaN});
+      const group = groups.get(order);
+      group.batches++;
+      group.quantity += Number(quantity) || 0;
+      for (const step of steps) {
+        if (!Number.isFinite(step.start) || !Number.isFinite(step.end) || step.end <= step.start) continue;
+        tasks.push({...step, batch:id, order, quantity});
+        group.finish = Math.max(group.finish || 0, step.end);
+      }
+    }
+    const orders = (flow.orders || [...groups.values()]).slice().sort((a,b) =>
+      (b.lateDays || 0) - (a.lateDays || 0) || a.order.localeCompare(b.order, 'zh-CN', {numeric:true}));
+    const orderColors = new Map(orders.map(({order}, i) => [order, colors[i % colors.length]]));
+    return {batches, tasks, orders, orderColors, real:flow.mode === 'order-plan'};
+  }
+
+  function splitLanes(tasks) {
+    const lanes = [];
+    for (const task of tasks.sort((a,b) => a.start-b.start || a.end-b.end)) {
+      let lane = lanes.find(items => items.at(-1).end <= task.start);
+      if (!lane) { lane = []; lanes.push(lane); }
+      lane.push(task);
+    }
+    return lanes;
+  }
+
+  function timeScale(tasks, isDensity, period) {
+    const first = tasks.reduce((a,t) => Math.min(a,t.start), Infinity);
+    const last = tasks.reduce((a,t) => Math.max(a,t.end), -Infinity);
+    const left = period ? Math.min(first,period.start) : first;
+    const right = period ? Math.max(last,period.end) : last;
+    const span = right-left;
+    const intervals = isDensity ? [day,2*day,4*day,7*day,14*day,28*day] :
+      [3600000,3*3600000,6*3600000,12*3600000,day,2*day,4*day,7*day,14*day,28*day];
+    const interval = intervals.find(ms => span/ms <= 12) || Math.ceil(span/(12*day))*day;
+    const base = Math.floor((left+cnOffset)/interval)*interval-cnOffset;
+    const bins = Math.max(1,Math.ceil((right-base)/interval));
+    return {first,last,interval,base,bins,position:ms => (ms-base)/(interval*bins)*100};
+  }
+
+  function explainDelivery(order, batches) {
+    let latest = null, lastEnd = -Infinity, noWait = -Infinity;
+    for (const batch of batches) {
+      if (batch.order !== order.order) continue;
+      const end = batch.steps.find(step=>step.station==='TS')?.end;
+      if (end > lastEnd) { latest = batch; lastEnd = end; }
+      const ready = batch.steps[0]?.ready;
+      if (Number.isFinite(ready) && Number.isFinite(end)) {
+        noWait = Math.max(noWait,ready+batch.steps.reduce((sum,step)=>sum+step.end-step.start,0));
+      }
+    }
+    if (!latest) return '';
+    const waits = latest.steps.filter(step=>Number.isFinite(step.ready)&&step.start>step.ready);
+    const external = latest.steps.find(step=>step.station==='TP');
+    const cutoff = Date.parse(order.due+'T00:00:00+08:00')+day;
+    const baseline = Number.isFinite(noWait) ?
+      `<p>即使各站无需排队，整单完工也不早于 ${at(noWait,fullTime)}。${noWait>=cutoff?' 这个时间已超过交期。':''}</p>` : '';
+    return `<details class="plan-delay"><summary class="plan-status late">预计逾期 ${order.lateDays} 个日历日</summary>
+      <div><p>末批 <strong>${esc(latest.id)}</strong> · TS 预计完工 ${at(lastEnd,fullTime)}</p>
+      ${baseline}
+      ${external?`<p>末批 TP 外协周转 ${duration(external.end-external.start)}。</p>`:''}
+      <p>${waits.length?'末批开工前等待 '+waits.map(step=>`${step.station} ${duration(step.start-step.ready)}`).join('、')+'。':'末批各站就绪后即开工。'}</p>
+      <button type="button" class="text-button" data-plan-replay="${esc(latest.id)}">查看末批流转 →</button></div></details>`;
+  }
+
+  function externalDays(tasks, period) {
+    const days = new Map();
+    const get = start => {
+      if (!days.has(start)) days.set(start,{start,dispatch:[],events:[],quantity:0});
+      return days.get(start);
+    };
+    for (const task of tasks) {
+      const start = dayStart(task.start);
+      const dispatch = get(start);
+      dispatch.dispatch.push(task);
+      dispatch.quantity += Number(task.quantity) || 0;
+      for (let date=start;date<task.end;date+=day) {
+        get(date).events.push([Math.max(date,task.start),1],[Math.min(date+day,task.end),-1]);
+      }
+    }
+    return [...days.values()].filter(d=>!period || d.start<period.end && d.start+day>period.start)
+      .sort((a,b)=>a.start-b.start).map(d=>{
+        let current=0, peak=0;
+        for (const [,change] of d.events.sort((a,b)=>a[0]-b[0] || a[1]-b[1])) {
+          current+=change;
+          peak=Math.max(peak,current);
+        }
+        return {...d,peak};
+      });
+  }
+
+  function mount(host, result, openBatch) {
+    if (lastResult !== result) {
+      selectedOrder = selectedBatch = selectedStation = '';
+      selectedPeriod = null;
+      zoom = 1;
+      riskOnly = false;
+      lastResult = result;
+    }
+    if (!result?.batchFlow?.batches?.length) {
+      host.innerHTML = '<p class="empty">本次方案没有可展示的批次。</p>';
+      return;
+    }
+    const {batches,tasks,orders,orderColors,real} = build(result.batchFlow);
+    const late = orders.filter(order => order.lateDays > 0).length;
+    const resource = real ? '产能位' : '设备';
+    const tpLimit = real ? Number(result.schedule?.find(row=>row['工站']==='TP')?.['实际产能']) : NaN;
+    const kpis = [
+      ['制造单', quantity(orders.length), '张'],
+      ['排入方案', quantity(batches.size), '批'],
+      ['计划数量', quantity(orders.reduce((n,o) => n + o.quantity, 0)), '只'],
+      real ? ['预计超交期', quantity(late), '单'] : ['已排工序', quantity(tasks.length), '道']
+    ];
+    host.innerHTML = `
+      <header class="plan-hero">
+        <div class="plan-hero-head"><div><p class="plan-eyebrow">SOT-23-13R · ${real?'订单级 MES':'批次级 MES'}</p>
+        <h2>生产计划总览</h2><p class="plan-subtitle">DB → WB → MD → TP → CP → TS</p></div>
+        <span class="plan-source" title="${esc(result.batchFlow.workbook)}">排产预测 · 北京时间</span></div>
+        <div class="plan-kpis">${kpis.map(([label,value,unit], index) => {
+          const metric = `<span>${label}</span><strong>${value} <small>${unit}</small></strong>`;
+          return real&&late&&index===3 ? `<div class="plan-kpi risk"><button type="button" id="plan-open-risks" title="查看预计逾期订单">${metric}</button></div>` :
+            `<div class="plan-kpi">${metric}</div>`;
+        }).join('')}</div>
+      </header>
+      <section class="plan-card" aria-labelledby="plan-timeline-title">
+        <div class="plan-section-head"><div><h3 id="plan-timeline-title">六工站排程</h3><p id="plan-date-range"></p></div></div>
+        <div class="plan-stations" aria-label="筛选工站">${stations.map(s => {
+          const stationTasks = tasks.filter(task => task.station===s);
+          const used = new Set(stationTasks.map(t=>t.machine)).size;
+          const configured = result.machines?.filter(machine=>machine.stations?.includes(s)).length;
+          const capacity = real && s==='TP' ? `${configured ?? used} 条外协线` :
+            real && configured ? `已用 ${used} / 配置 ${configured} 产能位` : `使用 ${used} ${resource}`;
+          return `<button type="button" data-plan-station="${s}" aria-pressed="false"><span><strong>${s}</strong> ${names[s]}</span><small>${quantity(stationTasks.length)} 批 · ${capacity}</small></button>`;
+        }).join('')}</div>
+        <div class="plan-controls">
+          <label>制造单 <select id="plan-order"></select></label>
+          <label>批次 <select id="plan-batch"></select></label>
+          <button type="button" id="plan-clear-period" class="secondary" hidden>清除时段</button>
+          <button type="button" id="plan-reset" class="secondary">清除筛选</button>
+        </div>
+        <div id="plan-chart"></div><div id="plan-selection" aria-live="polite" class="plan-selection" hidden></div>
+      </section>
+      <section class="plan-card" aria-labelledby="plan-orders-title">
+        <div class="plan-section-head"><div><h3 id="plan-orders-title">${real?'订单交付':'制造单计划'}</h3>
+        <p>${real?'预计完工取末批 TS 完工时刻。逾期以北京时间按日历日期计算，交期当天完工计为按期。':'按制造单汇总本次方案中已排入的批次。'}</p></div>
+        <div class="plan-order-controls"><input id="plan-order-search" type="search" placeholder="搜索制造单" aria-label="搜索制造单">${real?'<label><input id="plan-risk" type="checkbox">只看超交期</label>':''}</div></div>
+        <div class="table-wrap plan-table"><table><thead><tr><th>制造单</th><th>计划数量</th><th>批次</th>${real?'<th>发料时间</th><th>交期</th>':''}<th>${real?'预计完工':'最晚计划结束'}</th>${real?'<th>交付预判</th>':''}<th>排程</th></tr></thead><tbody id="plan-order-rows"></tbody></table></div>
+      </section>`;
+
+    const find = selector => host.querySelector(selector);
+    const orderSelect = find('#plan-order'), batchSelect = find('#plan-batch'), chart = find('#plan-chart');
+    const selection = find('#plan-selection');
+    const subOption = (id,label=id) => `<option value="${esc(id)}">${esc(label)}</option>`;
+    orderSelect.innerHTML = subOption('','全部制造单') + orders.map(({order})=>subOption(order)).join('');
+    orderSelect.value = selectedOrder;
+
+    function updateOrders() {
+      const search = find('#plan-order-search').value.trim().toLowerCase();
+      const rows = orders.filter(o => (!riskOnly || o.lateDays > 0) && o.order.toLowerCase().includes(search));
+      find('#plan-order-rows').innerHTML = rows.map(o => `<tr><td><span class="plan-order-dot" style="--order:${orderColors.get(o.order)}"></span><strong>${esc(o.order)}</strong></td>
+        <td>${quantity(o.quantity)} 只</td><td>${quantity(o.batches)}</td>${real?`<td>${at(o.release,fullTime)}</td><td>${esc(o.due)}</td>`:''}<td>${at(o.finish,real?fullTime:time)}</td>
+        ${real?`<td>${o.lateDays>0?explainDelivery(o,batches.values()):'<span class="plan-status">预计按期</span>'}</td>`:''}
+        <td><button type="button" class="text-button" data-plan-order="${esc(o.order)}">查看 →</button></td></tr>`).join('') ||
+        `<tr><td colspan="${real?8:5}" class="empty">没有匹配的订单。</td></tr>`;
+    }
+
+    function renderChart() {
+      selection.hidden = true;
+      const clearPeriod = find('#plan-clear-period');
+      clearPeriod.hidden = !selectedPeriod;
+      if (selectedPeriod) clearPeriod.title = `${at(selectedPeriod.start,fullTime)} 至 ${at(selectedPeriod.end,fullTime)}（不含结束时刻）`;
+      const orderTasks = tasks.filter(t=>!selectedOrder || t.order===selectedOrder);
+      const scoped = orderTasks.filter(t=>(!selectedStation || t.station===selectedStation) &&
+        (!selectedPeriod || t.start>=selectedPeriod.start && t.start<selectedPeriod.end));
+      const scopedBatches = new Set(scoped.map(t=>t.batch));
+      if (selectedBatch && !scopedBatches.has(selectedBatch)) selectedBatch = '';
+      batchSelect.innerHTML = subOption('','全部批次') + [...scopedBatches].map(id=>subOption(id)).join('');
+      batchSelect.value = selectedBatch;
+      host.querySelectorAll('.plan-stations button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.planStation===selectedStation)));
+      find('#plan-reset').disabled = !selectedOrder && !selectedBatch && !selectedStation && !selectedPeriod;
+      const filtered = scoped.filter(t=>!selectedBatch || t.batch===selectedBatch);
+      const external = real && selectedStation==='TP';
+      const isDensity = !selectedStation && !selectedOrder && !selectedBatch && !selectedPeriod;
+      const rangeLabel = selectedPeriod ? `开工时段 ${at(selectedPeriod.start,fullTime)} → ${at(selectedPeriod.end,fullTime)}（不含结束时刻）` : '';
+      const dateRange = find('#plan-date-range');
+
+      if (external) {
+        const tp = orderTasks.filter(t=>t.station==='TP' && (!selectedBatch || t.batch===selectedBatch));
+        const daily = externalDays(tp, selectedPeriod);
+        dateRange.textContent = `${rangeLabel?`${rangeLabel} · `:''}${quantity(filtered.length)} 批计划发出`;
+        chart.innerHTML = `<p class="plan-legend">按北京时间自然日汇总。全线日额度 ${Number.isFinite(tpLimit)?quantity(tpLimit)+' 只':'—'}，预计发出后 24 小时回厂。在外峰值按当前制造单和批次范围统计，含前一天发出且尚未回厂的批次。</p>
+          <div class="table-wrap plan-table plan-external"><table aria-label="TP 外协日计划"><thead><tr><th>日期</th><th>计划发出批次</th><th>计划发出量</th><th>在外批次峰值</th><th>外协批次</th></tr></thead><tbody>
+          ${daily.map(d=>`<tr><td>${at(d.start,calendarDate)}</td><td>${quantity(d.dispatch.length)} 批</td><td>${quantity(d.quantity)} 只</td><td>${quantity(d.peak)} 批</td><td>
+            ${d.dispatch.length?`<details><summary>查看发出批次</summary><ul>${d.dispatch.sort((a,b)=>a.start-b.start).map(t=>`<li><button type="button" class="text-button" data-plan-replay="${esc(t.batch)}">${esc(t.batch)}</button><span>${at(t.start)} 发出 → ${at(t.end)} 回厂 · ${quantity(t.quantity)} 只</span></li>`).join('')}</ul></details>`:'—'}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">当前范围没有外协记录。</td></tr>'}
+          </tbody></table></div>`;
+        return;
+      }
+      if (!filtered.length) {
+        dateRange.textContent = rangeLabel || '当前筛选范围';
+        chart.innerHTML = '<p class="empty">当前范围没有已排工序。</p>';
+        return;
+      }
+      const {first,last,interval,base,bins,position} = timeScale(filtered,isDensity,selectedPeriod);
+      dateRange.textContent = `${rangeLabel || `${at(first,fullTime)} → ${at(last,fullTime)}`} · ${isDensity?'汇总各时段开工批次':`${quantity(filtered.length)} 道工序`}`;
+      const tickFormat = interval>=day ? date : time;
+      const ticks = Array.from({length:bins},(_,i)=>`<span>${at(base+i*interval,tickFormat)}</span>`).join('');
+      const endTick = isDensity ? '' : `<span class="plan-end-tick">${at(base+bins*interval,tickFormat)}</span>`;
+      const displayed = new Map();
+      const stack = (label, content, extra='') => `<div class="plan-track-row ${extra}"><div class="plan-track-name">${label}</div><div class="plan-track-data">${content}</div></div>`;
+      const byStation = (selectedStation?[selectedStation]:stations).map(s => {
+        const stationTasks = filtered.filter(t=>t.station===s);
+        if (isDensity) {
+          const activity = Array(bins).fill(0);
+          for (const task of stationTasks) activity[Math.floor((task.start-base)/interval)]++;
+          const max = Math.max(1,...activity);
+          const row = activity.map((n,i)=>{
+            const start = base+i*interval, end = start+interval;
+            const caption = `${at(start)} 至 ${at(end)}（不含结束时刻） · ${n} 批${real&&s==='TP'?'发出':'开工'}`;
+            return `<button type="button" class="plan-density ${n/max>=.8?'strong':''}" data-plan-station="${s}" data-period-start="${start}" data-period-end="${end}"
+              ${n?'':'disabled'} style="--level:${n?0.10+0.79*n/max:0}" aria-label="${s} ${caption}" title="${caption}">${n || '·'}</button>`;
+          }).join('');
+          return stack(`<strong>${s}</strong> ${names[s]}`, `<div class="plan-bins">${row}</div>`);
+        }
+        if (real && s==='TP' && !selectedBatch) {
+          return stack('<strong>TP</strong> 电镀外协',`<button type="button" class="text-button" data-plan-station="TP">查看 ${quantity(stationTasks.length)} 批外协日计划 →</button>`,'plan-group');
+        }
+        const byMachine = new Map();
+        for (const task of stationTasks) {
+          const lane = real && s==='TP' ? '预计在外' : task.machine;
+          if (!byMachine.has(lane)) byMachine.set(lane, []);
+          byMachine.get(lane).push(task);
+        }
+        return stack(`<strong>${s}</strong> ${names[s]}`,`<span>${quantity(stationTasks.length)} 道工序</span>`,'plan-group') +
+          [...byMachine].sort(([a],[b])=>String(a).localeCompare(String(b),'zh-CN',{numeric:true})).map(([machine, items])=>{
+            const lanes = splitLanes(items);
+            const tracks = lanes.map(lane=>`<div class="plan-task-lane">${lane.map(task=>{
+              const key = displayed.size;
+              displayed.set(key,task);
+              return `<button type="button" data-plan-task="${key}" class="plan-task ${task.wip?'wip':''}" style="left:${position(task.start)}%;width:${position(task.end)-position(task.start)}%;--order:${orderColors.get(task.order)}"
+                aria-label="${esc(task.batch)} ${task.station} ${at(task.start)}至${at(task.end)}" title="${esc(task.batch)} · ${at(task.start)} → ${at(task.end)}"><span>${esc(task.batch)}</span></button>`;
+            }).join('')}</div>`).join('');
+            return stack(esc(machine),tracks);
+          }).join('');
+      }).join('');
+      const legend = isDensity ? '按时段统计开工批次，TP 统计发出批次。点选色块查看对应时段。' :
+        `颜色区分制造单 · 点选色条查看批次和时间${real?'':' · 斜纹标出在制'}`;
+      const zoomControl = isDensity ? '' : `<div class="plan-zoom" role="group" aria-label="时间轴缩放">
+        <button type="button" class="secondary" data-zoom-step="0.5" aria-label="缩小时间轴">−</button><output aria-live="polite"></output>
+        <button type="button" class="secondary" data-zoom-step="2" aria-label="放大时间轴">+</button></div>`;
+      chart.innerHTML = `<div class="plan-chart-tools"><p class="plan-legend">${legend}</p>${zoomControl}</div>
+        <div class="plan-scroll" tabindex="0" aria-label="可横向滚动的排程时间轴"><div class="plan-tracks" style="--bins:${bins};--cell-width:${isDensity?62:140}px;--zoom:1">
+        ${stack(isDensity?'工站':resource,`<div class="plan-bins ${isDensity?'':'plan-ticks'}">${ticks}${endTick}</div>`,'plan-axis')}${byStation}</div></div>`;
+      if (!isDensity) {
+        const scroller = chart.querySelector('.plan-scroll'), plot = chart.querySelector('.plan-tracks');
+        const out = chart.querySelector('.plan-zoom output');
+        const controls = [...chart.querySelectorAll('[data-zoom-step]')];
+        const scalePlot = () => {
+          const width = plot.querySelector('.plan-track-data').clientWidth;
+          const left = scroller.scrollLeft;
+          plot.style.setProperty('--zoom', zoom);
+          scroller.scrollLeft = width ? left * plot.querySelector('.plan-track-data').clientWidth / width : 0;
+          out.textContent = `${zoom}×`;
+          controls[0].disabled = zoom===1;
+          controls[1].disabled = zoom===16;
+        };
+        controls.forEach(b=>b.onclick=()=>{
+          zoom = Math.max(1,Math.min(16,zoom*Number(b.dataset.zoomStep)));
+          scalePlot();
+        });
+        scalePlot();
+      }
+      chart.querySelectorAll('[data-plan-task]').forEach(button=>button.onclick=()=>{
+        const task = displayed.get(Number(button.dataset.planTask));
+        selection.hidden = false;
+        const assignment = real&&task.station==='TP' ? '计划发出 → 预计回厂' : `${resource} ${esc(task.machine)}`;
+        selection.innerHTML = `<div><strong>${esc(task.batch)}</strong> · ${task.station} ${esc(task.process)} · ${assignment}
+          <p>${at(task.start)} → ${at(task.end)} · ${duration(task.end-task.start)} · ${quantity(task.quantity)} 只</p></div><button type="button" class="secondary">查看批次流转 →</button>`;
+        selection.querySelector('button').onclick = ()=>openBatch(task.batch);
+      });
+    }
+
+    host.onclick = event => {
+      const replay = event.target.closest('[data-plan-replay]');
+      if (replay) { openBatch(replay.dataset.planReplay); return; }
+      const station = event.target.closest('[data-plan-station]');
+      if (station) {
+        if (station.dataset.periodStart) {
+          selectedPeriod = {start:Number(station.dataset.periodStart),end:Number(station.dataset.periodEnd)};
+          zoom = 1;
+        }
+        selectedStation = selectedStation === station.dataset.planStation ? '' : station.dataset.planStation;
+        renderChart();
+        if (!station.isConnected) find(`.plan-stations [data-plan-station="${selectedStation}"]`)?.focus();
+      }
+      const order = event.target.closest('[data-plan-order]');
+      if (order) {
+        selectedOrder = order.dataset.planOrder;
+        selectedBatch = selectedStation = '';
+        selectedPeriod = null;
+        zoom = 1;
+        orderSelect.value = selectedOrder;
+        renderChart();
+        find('#plan-timeline-title').scrollIntoView({block:'start'});
+        orderSelect.focus({preventScroll:true});
+      }
+    };
+    orderSelect.onchange = () => { selectedOrder = orderSelect.value; selectedBatch = ''; zoom = 1; renderChart(); };
+    batchSelect.onchange = () => { selectedBatch = batchSelect.value; zoom = 1; renderChart(); };
+    find('#plan-clear-period').onclick = () => { selectedPeriod = null; zoom = 1; renderChart(); };
+    find('#plan-reset').onclick = () => {
+      selectedOrder = selectedBatch = selectedStation = orderSelect.value = '';
+      selectedPeriod = null;
+      zoom = 1;
+      renderChart();
+    };
+    find('#plan-order-search').oninput = updateOrders;
+    if (real) {
+      const risk = find('#plan-risk');
+      risk.checked = riskOnly;
+      risk.onchange = () => { riskOnly = risk.checked; updateOrders(); };
+      const shortcut = find('#plan-open-risks');
+      if (shortcut) shortcut.onclick = () => {
+        riskOnly = risk.checked = true;
+        find('#plan-order-search').value = '';
+        updateOrders();
+        find('#plan-orders-title').scrollIntoView({block:'start'});
+        risk.focus({preventScroll:true});
+      };
+    }
+    updateOrders();
+    renderChart();
+  }
+
+  return {mount};
 })();

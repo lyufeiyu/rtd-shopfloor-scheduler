@@ -5,7 +5,7 @@ from pathlib import Path
 from openpyxl import Workbook, load_workbook
 
 HERE = Path(__file__).resolve().parent
-MES = HERE / 'SOT-23-13R_MES真实数据.xlsx'
+MES = HERE.parent / 'datas' / 'SOT-23-13R_MES真实数据.xlsx'
 RESULT = HERE / '真实订单排产结果.xlsx'
 LOT_SIZE = 100_000  # 计划拆批上限（只），不是现场实际批量
 DAY = timedelta(days=1)
@@ -51,8 +51,8 @@ def next_shipping_time(ready, qty, daily_limit, shipped):
     return start
 
 
-def generate():
-    orders, needs, slots = read_inputs()
+def generate(inputs=None):
+    orders, needs, slots = read_inputs() if inputs is None else inputs
     batches, ready = split_orders(orders)
     plan = []
     for station in STATIONS:
