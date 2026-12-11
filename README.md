@@ -17,8 +17,9 @@ py -3 -m pip install -r requirements.txt
 ```
 
 ```bash
-# macOS 终端
-python3 -m pip install -r requirements.txt
+# macOS 终端，在项目根目录执行
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
 ## Windows
@@ -53,14 +54,16 @@ $env:RTD_PORT = '9000'
 - 启动：双击 `启动RTD-macOS.command`
 - 停止：双击 `停止RTD-macOS.command`
 
-原来的未带平台名称的 `.command` 启动和停止脚本仍然保留。新增的带 `macOS` 后缀版本与 Windows 入口在名称上明确区分，建议后续使用新名称。
+启动器优先检查项目中的 `.venv`，也识别 Apple Silicon 和 Intel Mac 上的常用 Homebrew Python 路径。服务通过健康检查后会打开浏览器。默认端口为 `8765`，被占用时会选择下一个可用端口。同一项目的服务已运行时会打开现有页面。
 
-macOS 第一次运行时如果系统拦截，请在 Finder 中右键脚本并选择“打开”。也可以先赋予执行权限：
+如果复制项目时丢失了执行权限，可在项目根目录恢复并运行：
 
 ```bash
 chmod +x 启动RTD-macOS.command 停止RTD-macOS.command
 ./启动RTD-macOS.command
 ```
+
+可用 `RTD_PORT` 指定起始端口，用 `RTD_SERVICE_PYTHON` 和 `RTD_ALGORITHM_PYTHON` 分别指定服务与排产环境的 Python。启动日志位于 `storage/logs/launcher-macos.log`。
 
 ## 使用流程
 

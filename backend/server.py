@@ -101,13 +101,7 @@ JOB_LOCK=threading.Lock()
 
 def algorithm_python():
     """后台子进程使用含排产绘图库的解释器，服务进程仍使用自身 SQLite 正常的解释器。"""
-    configured=os.environ.get('RTD_ALGORITHM_PYTHON')
-    candidates=[configured] if configured else []
-    candidates += [sys.executable, '/Users/feiyulv/miniconda3/bin/python']
-    for candidate in candidates:
-        if candidate and Path(candidate).exists():
-            return candidate
-    return sys.executable
+    return os.environ.get('RTD_ALGORITHM_PYTHON') or sys.executable
 
 def now(): return datetime.now(timezone.utc).isoformat()
 def public_job(row):

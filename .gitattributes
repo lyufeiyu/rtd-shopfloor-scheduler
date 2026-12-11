@@ -1,3 +1,5 @@
 # Keep Windows batch launchers byte-for-byte so GitHub source archives retain CRLF.
 *.cmd -text
 *.bat -text
+*.command text eol=lf
+backend/macos-bootstrap.sh text eol=lf
