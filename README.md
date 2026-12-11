@@ -65,6 +65,22 @@ chmod +x 启动RTD-macOS.command 停止RTD-macOS.command
 
 可用 `RTD_PORT` 指定起始端口，用 `RTD_SERVICE_PYTHON` 和 `RTD_ALGORITHM_PYTHON` 分别指定服务与排产环境的 Python。启动日志位于 `storage/logs/launcher-macos.log`。
 
+## 命令行启动
+
+也可以在项目根目录直接用命令行启动服务：
+
+```powershell
+# Windows PowerShell
+python backend/server.py
+```
+
+```bash
+# macOS 终端
+.venv/bin/python backend/server.py
+```
+
+服务默认监听 `http://127.0.0.1:8765`，启动后手动用浏览器打开该地址即可。命令行方式的输出会直接显示在当前终端中，便于查看日志和排查问题；需要手动停止时，在终端按 `Ctrl+C` 即可。
+
 ## 使用流程
 
 1. 启动成功后，浏览器会打开 RTD 页面；默认地址为 `http://127.0.0.1:8765`。
