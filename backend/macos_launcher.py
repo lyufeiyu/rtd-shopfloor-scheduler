@@ -56,6 +56,33 @@ def find_python(setting, candidates, modules):
     )
 
 
+def prepare_python():
+    """仅在未指定解释器且现有环境不可用时，准备项目独立环境。"""
+    python = find_python('RTD_SERVICE_PYTHON', PYTHON_CANDIDATES, 'sqlite3, venv')
+    environment = ROOT / '.venv'
+    executable = environment / 'bin' / 'python'
+    if environment.exists():
+        raise RuntimeError(
+            '现有 .venv 缺少依赖或不可用，启动器不会覆盖它。\n'
+            '请执行 .venv/bin/python -m pip install -r requirements.txt；'
+            '若仍失败，请重命名 .venv 后重试。'
+        )
+    print('正在创建项目 .venv 并安装依赖（首次需要联网）……', flush=True)
+    with LOG.open('ab') as log:
+        for command in (
+            [python, '-m', 'venv', str(environment)],
+            [str(executable), '-m', 'pip', 'install', '-r', str(ROOT / 'requirements.txt')],
+        ):
+            result = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+            if result.returncode:
+                raise RuntimeError(
+                    '项目环境准备失败，请查看启动日志。\n'
+                    '可重试 .venv/bin/python -m pip install -r requirements.txt；'
+                    '若环境未完整创建，请重命名 .venv 后重新启动。'
+                )
+    return find_python('RTD_SERVICE_PYTHON', (executable,), f'sqlite3, {DEPENDENCIES}')
+
+
 def read_port(value):
     try:
         port = int(value)
@@ -151,9 +178,14 @@ def start():
         candidates = (service_python, *PYTHON_CANDIDATES)
     else:
         candidates = PYTHON_CANDIDATES
-    algorithm_python = find_python('RTD_ALGORITHM_PYTHON', candidates, DEPENDENCIES)
-    if not service_setting:
-        service_python = find_python('RTD_SERVICE_PYTHON', (algorithm_python, *candidates), 'sqlite3, openpyxl')
+    try:
+        algorithm_python = find_python('RTD_ALGORITHM_PYTHON', candidates, DEPENDENCIES)
+        if not service_setting:
+            service_python = find_python('RTD_SERVICE_PYTHON', (algorithm_python, *candidates), 'sqlite3, openpyxl')
+    except RuntimeError:
+        if service_setting or os.environ.get('RTD_ALGORITHM_PYTHON'):
+            raise
+        service_python = algorithm_python = prepare_python()
     port = available_port(preferred)
     clear_record()
     with LOG.open('ab') as log:
