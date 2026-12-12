@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 STORAGE="$ROOT/storage"
 PID_FILE="$STORAGE/rtd-macos.pid"
 PORT_FILE="$STORAGE/rtd-macos.port"
-PORT="${RTD_PORT:-8765}"
+PORT="${RTD_PORT:-8766}"
 
 mkdir -p "$STORAGE/logs"
 

@@ -1246,7 +1246,7 @@ class Handler(BaseHTTPRequestHandler):
         self.json(query('SELECT * FROM jobs WHERE id=?',(job_id,),one=True),202)
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8765);parser.add_argument('--storage',type=Path,default=STORAGE)
+    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8766);parser.add_argument('--storage',type=Path,default=STORAGE)
     args=parser.parse_args();globals()['STORAGE']=args.storage.resolve();STORAGE.mkdir(parents=True,exist_ok=True)
     (STORAGE/'logs').mkdir(exist_ok=True)
     handler=RotatingFileHandler(STORAGE/'logs'/'service.log',maxBytes=2_000_000,backupCount=3,encoding='utf-8')

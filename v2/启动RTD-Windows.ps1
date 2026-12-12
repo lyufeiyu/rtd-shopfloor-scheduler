@@ -10,7 +10,7 @@ $PortFile = Join-Path $Storage 'rtd-windows.port'
 $ServerScript = Join-Path $Root 'backend\server.py'
 
 function Read-Port {
-    $value = if ($env:RTD_PORT) { $env:RTD_PORT } else { '8765' }
+    $value = if ($env:RTD_PORT) { $env:RTD_PORT } else { '8766' }
     $port = 0
     if (-not [int]::TryParse($value, [ref]$port) -or $port -lt 1 -or $port -gt 65535) {
         throw 'RTD_PORT must be a number between 1 and 65535.'
