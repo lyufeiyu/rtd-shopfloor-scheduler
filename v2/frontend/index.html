@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#172e37">
+  <title>半导体智能排产工作台</title>
+  <link rel="stylesheet" href="v2.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧固定导航边栏 -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark">LOGO</div>
+        <div class="brand-text">
+          <strong>智能排产</strong>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group">
+          <div class="nav-group-label">排产调度中心</div>
+          <button class="nav-item active" data-view="dashboard">
+            <span class="nav-icon">◫</span>
+            <span>总览工作台</span>
+          </button>
+          <button class="nav-item" data-view="gantt">
+            <span class="nav-icon">▤</span>
+            <span>交互式甘特图</span>
+          </button>
+          <button class="nav-item" data-view="compare">
+            <span class="nav-icon">⇄</span>
+            <span>What-If 方案对比</span>
+          </button>
+          <button class="nav-item" data-view="exceptions">
+            <span class="nav-icon">⚠</span>
+            <span>异常中心与报表</span>
+          </button>
+          <button class="nav-item" data-view="deviation">
+            <span class="nav-icon">◧</span>
+            <span>执行偏差看板</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">主数据与约束</div>
+          <button class="nav-item" data-view="orders">
+            <span class="nav-icon">◈</span>
+            <span>工艺路线与订单</span>
+          </button>
+          <button class="nav-item" data-view="machines">
+            <span class="nav-icon">⚙</span>
+            <span>设备台账</span>
+          </button>
+          <button class="nav-item" data-view="setup">
+            <span class="nav-icon">⊞</span>
+            <span>换型矩阵配置</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">数据与系统接入</div>
+          <button class="nav-item" data-view="sandbox">
+            <span class="nav-icon">❖</span>
+            <span>模拟沙箱与 MES 接入</span>
+          </button>
+          <button class="nav-item" data-view="plans">
+            <span class="nav-icon">◷</span>
+            <span>排产方案与导出</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="source-badge" id="sidebar-source-badge">
+          <span class="dot online" id="service-dot"></span>
+          <div>
+            <strong id="sidebar-source-title">本地模拟沙箱</strong>
+            <small id="sidebar-snapshot">快照：加载中…</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右侧主内容区 -->
+    <div class="main-shell">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="切换导航">☰</button>
+          <div>
+            <div class="topbar-eyebrow" id="topbar-eyebrow">OPERATIONS / 排产调度中心</div>
+            <h1 class="topbar-title" id="topbar-title">总览工作台</h1>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="scenario-pill" id="scenario-pill" title="当前激活的演示场景">
+            <span class="pill-dot"></span>
+            <span id="scenario-name-label">多封装混线标准排产</span>
+          </div>
+          <button class="btn btn-outline" id="btn-undo-plan" hidden>↶ 撤销上一步</button>
+          <button class="btn btn-ghost" id="btn-wip-delay-modal">⏱ 在制延迟</button>
+          <button class="btn btn-ghost" id="btn-rush-modal">⚡ 紧急插单</button>
+          <button class="btn btn-ghost" id="btn-down-modal">🔧 机台异常</button>
+          <button class="btn btn-primary" id="btn-quick-run">▶ 重新排产</button>
+          <button class="btn btn-outline" id="btn-export-excel">导出 Excel</button>
+        </div>
+      </header>
+
+      <div id="impact-banner" class="impact-banner" hidden></div>
+      <main class="workspace-body" id="workspace-body">
+        <div class="loading-box">正在初始化半导体排产工作台…</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- 悬浮智能排产助手按钮与侧边抽屉 -->
+  <button class="assistant-fab" id="assistant-fab" title="智能排产助手">✦</button>
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="drawer" id="detail-drawer" hidden></aside>
+
+  <!-- 通用模态框（插单 / 机台异常） -->
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal-card" id="modal-card"></div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <!-- 全局排产计算中进度遮罩 -->
+  <div class="busy-overlay" id="busy-overlay" hidden>
+    <div class="busy-card">
+      <div class="busy-spinner"></div>
+      <strong id="busy-title">正在进行有限产能排产计算…</strong>
+      <p id="busy-sub">正在校验设备资质、换型矩阵与交期约束，请稍候</p>
+      <div class="busy-bar"><div class="busy-bar-fill"></div></div>
+    </div>
+  </div>
+
+  <script src="gantt.js"></script>
+  <script src="v2.js"></script>
+</body>
+</html>
