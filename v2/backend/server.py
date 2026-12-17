@@ -107,16 +107,17 @@ TABLE_DEFS = {
 STATIC={
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
-    '/app.js': ('app.js', 'application/javascript; charset=utf-8'),
-    '/flow.js': ('flow.js', 'application/javascript; charset=utf-8'),
-    '/flow.css': ('flow.css', 'text/css; charset=utf-8'),
-    '/style.css': ('style.css', 'text/css; charset=utf-8'),
-    '/format.css': ('format.css', 'text/css; charset=utf-8'),
-    '/workspace.css': ('workspace.css', 'text/css; charset=utf-8'),
-    '/v2.css': ('v2.css', 'text/css; charset=utf-8'),
+    # 以下为 v1 遗留的静态死路由，已注释停用
+    # '/app.js': ('app.js', 'application/javascript; charset=utf-8'),
+    # '/flow.js': ('flow.js', 'application/javascript; charset=utf-8'),
+    # '/flow.css': ('flow.css', 'text/css; charset=utf-8'),
+    # '/style.css': ('style.css', 'text/css; charset=utf-8'),
+    # '/format.css': ('format.css', 'text/css; charset=utf-8'),
+    # '/workspace.css': ('workspace.css', 'text/css; charset=utf-8'),
+    '/scheduler.css': ('scheduler.css', 'text/css; charset=utf-8'),
     '/gantt.js': ('gantt.js', 'application/javascript; charset=utf-8'),
-    '/v2.js': ('v2.js', 'application/javascript; charset=utf-8'),
-    '/assistant.js': ('assistant.js', 'application/javascript; charset=utf-8')
+    '/scheduler.js': ('scheduler.js', 'application/javascript; charset=utf-8'),
+    # '/assistant.js': ('assistant.js', 'application/javascript; charset=utf-8')
 }
 V2_LOCK=threading.Lock()
 V2_STATE={

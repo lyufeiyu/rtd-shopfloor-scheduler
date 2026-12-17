@@ -96,6 +96,12 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   flex: 1;
   overflow-y: auto;
   padding: 16px 12px;
+  /* 隐藏滚动条但保留滚动功能 */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.sidebar-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .nav-group { margin-bottom: 20px; }

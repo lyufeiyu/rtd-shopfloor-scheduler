@@ -999,6 +999,17 @@ def analyze_impact(prev_plan: dict[str, Any] | None, new_plan: dict[str, Any], e
     prev_orders = {o['order_code']: o for o in prev_plan['order_delivery']}
     delayed = []
     improved = []
+
+    def _delivery_status(before: bool, after: bool) -> str:
+        """交期状态迁移：仍按期 / 原逾期 / 转为逾期 / 转为按期"""
+        if before and after:
+            return 'remains_on_time'
+        if before:
+            return 'became_late'
+        if after:
+            return 'became_on_time'
+        return 'remains_late'
+
     for o in new_plan['order_delivery']:
         oc = o['order_code']
         if oc not in prev_orders:
@@ -1011,7 +1022,7 @@ def analyze_impact(prev_plan: dict[str, Any] | None, new_plan: dict[str, Any], e
                 'order_code': oc,
                 'package': o['package'],
                 'delta_hours': diff_h,
-                'became_late': prev_orders[oc]['on_time'] and not o['on_time'],
+                'status': _delivery_status(prev_orders[oc]['on_time'], o['on_time']),
                 'prev_finish': prev_orders[oc]['estimated_finish'],
                 'new_finish': o['estimated_finish'],
             })
@@ -1020,6 +1031,7 @@ def analyze_impact(prev_plan: dict[str, Any] | None, new_plan: dict[str, Any], e
                 'order_code': oc,
                 'package': o['package'],
                 'delta_hours': diff_h,
+                'status': _delivery_status(prev_orders[oc]['on_time'], o['on_time']),
                 'prev_finish': prev_orders[oc]['estimated_finish'],
                 'new_finish': o['estimated_finish'],
             })
