@@ -13,9 +13,6 @@ backend/__pycache__/
 *.sqlite
 *.db
 
-*.xlsx
-*.xls
-
 *.zip
 *.7z
 *.rar
