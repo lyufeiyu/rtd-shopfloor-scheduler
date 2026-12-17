@@ -38,6 +38,8 @@
     ganttZoom: 22,
     ganttStation: 'ALL',
     ganttPackage: 'ALL',
+    ganttDbProc: 'ALL',
+    ganttWbProc: 'ALL',
     ganttQuery: '',
     ganttHighlightLot: null,
     machineStationFilter: 'ALL',
@@ -137,6 +139,7 @@
     const imp = state.impact;
     if (!imp) return;
     const delayed = imp.delayed_orders || [];
+    const improved = imp.improved_orders || [];
     const tasks = imp.affected_tasks || [];
     $('modal-backdrop').hidden = false;
     $('modal-card').style.width = 'min(780px, 96vw)';
@@ -162,12 +165,40 @@
                     <td>${(o.prev_finish || '-').replace('T', ' ')}</td>
                     <td>${o.new_finish.replace('T', ' ')}</td>
                     <td><span class="badge badge-amber">+${o.delta_hours}h</span></td>
-                    <td>${o.became_late ? '<span class="badge badge-red">转为逾期</span>' : '<span class="badge badge-gray">仍按期/原逾期</span>'}</td>
+                    <td>${{
+                      'remains_on_time': '<span class="badge badge-green">仍按期</span>',
+                      'remains_late': '<span class="badge badge-gray">原逾期</span>',
+                      'became_late': '<span class="badge badge-red">转为逾期</span>',
+                      'became_on_time': '<span class="badge badge-teal">转为按期</span>'
+                    }[o.status] || '<span class="badge badge-gray">—</span>'}</td>
                   </tr>
                 `).join('')}
               </tbody>
             </table></div>`}
-        <h3 style="margin:0 0 10px;font-size:14px">2. 受影响后续工序环节 (${tasks.length} 个)</h3>
+        <h3 style="margin:0 0 10px;font-size:14px">2. 提前完成制造单 (${improved.length} 单)</h3>
+        ${improved.length === 0
+          ? '<p style="font-size:13px;color:var(--muted);margin:0 0 16px">✓ 无制造单交期提前。</p>'
+          : `<div class="table-wrap" style="margin-bottom:18px"><table>
+              <thead><tr><th>制造单号</th><th>封装</th><th>原预计完工</th><th>调整后完工</th><th>提前</th><th>交期状态</th></tr></thead>
+              <tbody>
+                ${improved.map(o => `
+                  <tr>
+                    <td><strong>${o.order_code}</strong></td>
+                    <td>${o.package}</td>
+                    <td>${(o.prev_finish || '-').replace('T', ' ')}</td>
+                    <td>${o.new_finish.replace('T', ' ')}</td>
+                    <td><span class="badge badge-green">${o.delta_hours}h</span></td>
+                    <td>${{
+                      'remains_late': '<span class="badge badge-gray">原逾期</span>',
+                      'remains_on_time': '<span class="badge badge-green">仍按期</span>',
+                      'became_late': '<span class="badge badge-red">转为逾期</span>',
+                      'became_on_time': '<span class="badge badge-teal">转为按期</span>'
+                    }[o.status] || '<span class="badge badge-gray">—</span>'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table></div>`}
+        <h3 style="margin:0 0 10px;font-size:14px">3. 受影响后续工序环节 (${tasks.length} 个)</h3>
         ${tasks.length === 0
           ? '<p style="font-size:13px;color:var(--muted);margin:0">未检测到后续工序时间或机台变更。</p>'
           : `<div class="table-wrap"><table>

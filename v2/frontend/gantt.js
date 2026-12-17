@@ -1,6 +1,6 @@
 /* 交互式甘特图组件 (M4 升级版)
  * 支持：
- * 1. 资源视图（按机台）与订单视图（按流转）切换
+ * 1. 资源视图（按机台）与制造单视图（按流转）切换
  * 2. 鼠标拖拽任务块跨机台/时间微调并即时重排
  * 3. 关键路径高亮与 SVG 跨工站流转箭头串联
  * 4. 零延迟自定义悬浮提示框 + 点击在制 WIP 块提交延迟异常
@@ -40,6 +40,8 @@ window.ApsGantt = (function () {
     const zoomPxPerHour = state.ganttZoom || 22;
     const stationFilter = state.ganttStation || 'ALL';
     const pkgFilter = state.ganttPackage || 'ALL';
+    const dbProcFilter = state.ganttDbProc || 'ALL';
+    const wbProcFilter = state.ganttWbProc || 'ALL';
     const searchQ = (state.ganttQuery || '').trim().toUpperCase();
     const highlightLot = state.ganttHighlightLot || null;
 
@@ -64,6 +66,9 @@ window.ApsGantt = (function () {
     const filteredTasks = allTasks.filter(t => {
       if (stationFilter !== 'ALL' && t.station !== stationFilter) return false;
       if (pkgFilter !== 'ALL' && t.package !== pkgFilter) return false;
+      // 工艺按批次维度过滤：选中某工艺后，该批次所有工站任务均保留（仅核对批次属性，不限工站）
+      if (dbProcFilter !== 'ALL' && t.db_process !== dbProcFilter) return false;
+      if (wbProcFilter !== 'ALL' && t.wb_process !== wbProcFilter) return false;
       if (searchQ && !t.order_code.toUpperCase().includes(searchQ) && !t.lot_id.toUpperCase().includes(searchQ) && !t.machine.toUpperCase().includes(searchQ)) {
         return false;
       }
@@ -82,6 +87,7 @@ window.ApsGantt = (function () {
     if (viewMode === 'resource') {
       const machines = (dataset.machines || []).filter(m => {
         if (stationFilter !== 'ALL' && m.station !== stationFilter) return false;
+        if ((dbProcFilter !== 'ALL' || wbProcFilter !== 'ALL') && !filteredTasks.some(t => t.machine === m.id)) return false;
         if (searchQ) {
           const hasMatch = filteredTasks.some(t => t.machine === m.id) || m.id.toUpperCase().includes(searchQ);
           if (!hasMatch) return false;
@@ -101,6 +107,7 @@ window.ApsGantt = (function () {
     } else {
       const orders = (dataset.orders || []).filter(o => {
         if (pkgFilter !== 'ALL' && o.package !== pkgFilter) return false;
+        if ((dbProcFilter !== 'ALL' || wbProcFilter !== 'ALL') && !filteredTasks.some(t => t.order_code === o.order_code)) return false;
         if (searchQ && !o.order_code.toUpperCase().includes(searchQ)) return false;
         return true;
       });
@@ -122,6 +129,17 @@ window.ApsGantt = (function () {
 
     const stations = ['ALL', 'DB', 'WB', 'MD', 'OVEN', 'TP', 'CP', 'TS'];
     const packages = ['ALL', ...Object.keys(routings)];
+    // 工艺筛选：固晶工艺（单芯/双芯）+ 焊线工艺（焊线1~6）两个独立下拉，仅列出数据中实际存在的工艺
+    const dbProcList = ['单芯工艺', '双芯工艺'];
+    const wbProcList = ['焊线1', '焊线2', '焊线3', '焊线4', '焊线5', '焊线6'];
+    const dbProcSet = new Set();
+    const wbProcSet = new Set();
+    allTasks.forEach(t => {
+      if (t.db_process) dbProcSet.add(t.db_process);
+      if (t.wb_process) wbProcSet.add(t.wb_process);
+    });
+    const dbProcs = ['ALL', ...dbProcList.filter(p => dbProcSet.has(p)), ...[...dbProcSet].filter(p => !dbProcList.includes(p))];
+    const wbProcs = ['ALL', ...wbProcList.filter(p => wbProcSet.has(p)), ...[...wbProcSet].filter(p => !wbProcList.includes(p))];
     const tickStepHours = zoomPxPerHour >= 28 ? 4 : zoomPxPerHour >= 16 ? 6 : 12;
     const ticksHtml = [];
     for (let h = 0; h <= totalHours; h += tickStepHours) {
@@ -237,13 +255,19 @@ window.ApsGantt = (function () {
           <div class="gantt-controls">
             <div class="segmented">
               <button type="button" data-gmode="resource" class="${viewMode === 'resource' ? 'active' : ''}">资源视图（按机台）</button>
-              <button type="button" data-gmode="order" class="${viewMode === 'order' ? 'active' : ''}">订单视图（按流转）</button>
+              <button type="button" data-gmode="order" class="${viewMode === 'order' ? 'active' : ''}">制造单视图（按流转）</button>
             </div>
             <select id="gantt-station-sel">
               ${stations.map(s => `<option value="${s}" ${s === stationFilter ? 'selected' : ''}>${s === 'ALL' ? '全部工站' : s}</option>`).join('')}
             </select>
             <select id="gantt-pkg-sel">
               ${packages.map(p => `<option value="${p}" ${p === pkgFilter ? 'selected' : ''}>${p === 'ALL' ? '全部封装' : p}</option>`).join('')}
+            </select>
+            <select id="gantt-db-proc-sel">
+              ${dbProcs.map(p => `<option value="${p}" ${p === dbProcFilter ? 'selected' : ''}>${p === 'ALL' ? '全部固晶工艺' : p}</option>`).join('')}
+            </select>
+            <select id="gantt-wb-proc-sel">
+              ${wbProcs.map(p => `<option value="${p}" ${p === wbProcFilter ? 'selected' : ''}>${p === 'ALL' ? '全部焊线工艺' : p}</option>`).join('')}
             </select>
             <input id="gantt-search-inp" type="search" placeholder="搜索订单/批次/机台…" value="${state.ganttQuery || ''}">
             <div class="segmented">
@@ -287,8 +311,32 @@ window.ApsGantt = (function () {
     container.querySelector('#gantt-pkg-sel').addEventListener('change', e => {
       onFilterChange({ ganttPackage: e.target.value });
     });
-    container.querySelector('#gantt-search-inp').addEventListener('input', e => {
-      onFilterChange({ ganttQuery: e.target.value });
+    container.querySelector('#gantt-db-proc-sel').addEventListener('change', e => {
+      onFilterChange({ ganttDbProc: e.target.value });
+    });
+    container.querySelector('#gantt-wb-proc-sel').addEventListener('change', e => {
+      onFilterChange({ ganttWbProc: e.target.value });
+    });
+    let searchDebounceTimer = null;
+    const searchInp = container.querySelector('#gantt-search-inp');
+    searchInp.addEventListener('input', e => {
+      clearTimeout(searchDebounceTimer);
+      const val = e.target.value;
+      state.ganttQuery = val; // 立即同步，避免防抖期间切其他筛选器导致输入丢失
+      searchDebounceTimer = setTimeout(() => {
+        const cur = document.getElementById('gantt-search-inp');
+        const keepFocus = cur && document.activeElement === cur;
+        onFilterChange({ ganttQuery: val });
+        // 全量重渲染销毁旧输入框后，把焦点与光标恢复到新输入框
+        requestAnimationFrame(() => {
+          const inp = document.getElementById('gantt-search-inp');
+          if (inp && keepFocus) {
+            inp.focus();
+            const len = inp.value.length;
+            try { inp.setSelectionRange(len, len); } catch (err) { /* noop */ }
+          }
+        });
+      }, 300);
     });
     container.querySelector('#btn-toggle-critical').addEventListener('click', () => {
       onFilterChange({ ganttHighlightLot: highlightLot ? null : criticalLot });
@@ -437,6 +485,43 @@ window.ApsGantt = (function () {
         };
         document.addEventListener('mousemove', onMouseMove);
         document.addEventListener('mouseup', onMouseUp);
+      });
+    });
+
+    // 右键任务条：复制批次号
+    container.querySelectorAll('.gantt-bar').forEach(bar => {
+      bar.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        const task = allTasks.find(t => t.task_id === bar.dataset.taskId);
+        if (!task) return;
+        const clipText = task.lot_id;
+        const showCopied = ok => {
+          tipEl.innerHTML = `<div style="font-weight:700;color:#53d5c5;margin-bottom:2px">${ok ? '已复制' : '复制失败，请手动复制'}：${clipText}</div>`;
+          tipEl.hidden = false;
+          positionTip(e);
+          clearTimeout(tipEl._hideTimer);
+          tipEl._hideTimer = setTimeout(() => { tipEl.hidden = true; }, 1600);
+        };
+        const legacyCopy = () => {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = clipText;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            ta.remove();
+            showCopied(ok);
+          } catch (err) {
+            showCopied(false);
+          }
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(clipText).then(() => showCopied(true)).catch(legacyCopy);
+        } else {
+          legacyCopy();
+        }
       });
     });
   }
